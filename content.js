@@ -267,29 +267,37 @@
 
   function collect() {
     const out = [];
-    document.querySelectorAll("[data-message-author-role]").forEach((el) => {
-      const role = el.getAttribute("data-message-author-role");
-      if (role !== "user" && role !== "assistant") return;
-      let text;
-      if (role === "user") {
-        const src = el.querySelector(".whitespace-pre-wrap") || el;
-        text = (src.innerText || src.textContent || "").trim();
-        const imgs = el.querySelectorAll("img").length;
-        if (imgs) {
-          const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
-          text = text ? text + "\n\n" + marks : marks;
-        }
-      } else {
-        text = container(el.querySelector(".markdown") || el).trim();
+
+    // User messages: data-user-message-bubble="true", text in .whitespace-pre-wrap
+    document.querySelectorAll("[data-user-message-bubble='true']").forEach((el) => {
+      const src = el.querySelector(".whitespace-pre-wrap") || el;
+      let text = (src.innerText || src.textContent || "").trim();
+      const imgs = el.querySelectorAll("img").length;
+      if (imgs) {
+        const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
+        text = text ? text + "\n\n" + marks : marks;
       }
       if (!text) return;
-      out.push({
-        role,
-        text,
-        model: el.getAttribute("data-message-model-slug") || "",
-      });
+      out.push({ role: "user", text, model: "", _el: el });
     });
-    return out;
+
+    // Assistant messages: data-markdown-text-style="assistant-message"
+    document.querySelectorAll("[data-markdown-text-style='assistant-message']").forEach((el) => {
+      let text = container(el).trim();
+      if (!text) return;
+      out.push({ role: "assistant", text, model: "", _el: el });
+    });
+
+    // Sort by document order so messages appear in conversation sequence
+    out.sort((a, b) => {
+      const pos = a._el.compareDocumentPosition(b._el);
+      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+      if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+      return 0;
+    });
+
+    // Strip internal node reference before returning
+    return out.map(({ _el, ...rest }) => rest);
   }
 
   // ---------- Chat View output ----------
