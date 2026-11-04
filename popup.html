@@ -1,32 +1,120 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Export to Obsidian</title>
-  <link rel="stylesheet" href="popup.css">
-</head>
-<body>
-  <h1>Export to Obsidian</h1>
-  <p class="hint">Saves the open chat as a note with a <code>chat</code> block for the Chat View plugin.</p>
+  <head>
+    <meta charset="utf-8" />
+    <title>Export to Obsidian</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <h1>Export to Obsidian</h1>
+      <button id="settings" class="icon-btn" aria-label="Settings">⚙️</button>
+    </header>
 
-  <div class="row">
-    <label>Your name
-      <input id="userName" type="text" autocomplete="off">
-    </label>
-    <label>Assistant name
-      <input id="assistantName" type="text" autocomplete="off">
-    </label>
-  </div>
+    <p class="hint">
+      Saves the open chat as a note with a <code>chat</code> block for the Chat
+      View plugin.
+    </p>
 
-  <label class="check"><input id="showModel" type="checkbox"> Show model name under replies</label>
-  <label class="check"><input id="frontmatter" type="checkbox"> Add properties (title, source, date)</label>
+    <div class="glow-wrap">
+      <canvas id="fx"></canvas>
+      <button class="glow-btn" id="glowBtn" aria-label="Export chat">
+        <svg viewBox="0 0 300 300" aria-hidden="true">
+          <defs>
+            <linearGradient id="badgeGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--gbadge-top)" />
+              <stop offset="1" stop-color="var(--gbadge-bottom)" />
+            </linearGradient>
+            <radialGradient id="fillGrad" cx="50%" cy="40%" r="70%">
+              <stop offset="0" stop-color="#b79cff" />
+              <stop offset=".55" stop-color="#8b5cf6" />
+              <stop offset="1" stop-color="#5b27c9" />
+            </radialGradient>
+            <clipPath id="shapeClip"><path class="shape-path" /></clipPath>
+          </defs>
+          <path class="shape-path" fill="url(#badgeGrad)" />
+          <path class="shape-path rim" />
+          <g clip-path="url(#shapeClip)">
+            <circle
+              class="fill"
+              cx="150"
+              cy="150"
+              r="190"
+              fill="url(#fillGrad)"
+            />
+          </g>
+        </svg>
+        <span class="logo-slot"><img id="glowLogo" alt="" hidden /></span>
+      </button>
+    </div>
 
-  <div class="actions">
-    <button id="download" class="primary">Download .md</button>
-    <button id="copy">Copy</button>
-  </div>
-  <p id="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button id="copy">Copy</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
 
-  <script src="popup.js"></script>
-</body>
+    <!-- iOS-style settings stack overlay (hidden by default) -->
+    <div
+      id="settings-panel"
+      class="settings-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Settings"
+    >
+      <div class="settings-backdrop" id="settings-backdrop"></div>
+      <div class="settings-stack">
+        <nav class="settings-navbar">
+          <button id="settings-back" class="settings-back" aria-label="Back">
+            ‹
+          </button>
+          <h1>Settings</h1>
+        </nav>
+        <div class="settings-list">
+          <div class="settings-section-header">Profile</div>
+          <div class="settings-section">
+            <div class="settings-row">
+              <label>User name</label>
+              <input
+                id="settings-userName"
+                type="text"
+                placeholder="You"
+                autocomplete="off"
+              />
+            </div>
+            <div class="settings-row">
+              <label>Assistant name</label>
+              <input
+                id="settings-assistantName"
+                type="text"
+                placeholder="ChatGPT"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+          <div class="settings-section-header">Export</div>
+          <div class="settings-section">
+            <div class="settings-row toggle">
+              <label>Show model name under replies</label>
+              <label class="switch" aria-label="Show model name under replies">
+                <input id="settings-showModel" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-thumb"></span>
+              </label>
+            </div>
+            <div class="settings-row toggle">
+              <label>Add properties (title, source, date)</label>
+              <label class="switch" aria-label="Add properties">
+                <input id="settings-frontmatter" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-thumb"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="glow.js"></script>
+    <script src="popup.js"></script>
+  </body>
 </html>

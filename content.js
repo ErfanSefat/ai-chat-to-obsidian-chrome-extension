@@ -269,24 +269,28 @@
     const out = [];
 
     // User messages: data-user-message-bubble="true", text in .whitespace-pre-wrap
-    document.querySelectorAll("[data-user-message-bubble='true']").forEach((el) => {
-      const src = el.querySelector(".whitespace-pre-wrap") || el;
-      let text = (src.innerText || src.textContent || "").trim();
-      const imgs = el.querySelectorAll("img").length;
-      if (imgs) {
-        const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
-        text = text ? text + "\n\n" + marks : marks;
-      }
-      if (!text) return;
-      out.push({ role: "user", text, model: "", _el: el });
-    });
+    document
+      .querySelectorAll("[data-user-message-bubble='true']")
+      .forEach((el) => {
+        const src = el.querySelector(".whitespace-pre-wrap") || el;
+        let text = (src.innerText || src.textContent || "").trim();
+        const imgs = el.querySelectorAll("img").length;
+        if (imgs) {
+          const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
+          text = text ? text + "\n\n" + marks : marks;
+        }
+        if (!text) return;
+        out.push({ role: "user", text, model: "", _el: el });
+      });
 
     // Assistant messages: data-markdown-text-style="assistant-message"
-    document.querySelectorAll("[data-markdown-text-style='assistant-message']").forEach((el) => {
-      let text = container(el).trim();
-      if (!text) return;
-      out.push({ role: "assistant", text, model: "", _el: el });
-    });
+    document
+      .querySelectorAll("[data-markdown-text-style='assistant-message']")
+      .forEach((el) => {
+        let text = container(el).trim();
+        if (!text) return;
+        out.push({ role: "assistant", text, model: "", _el: el });
+      });
 
     // Sort by document order so messages appear in conversation sequence
     out.sort((a, b) => {

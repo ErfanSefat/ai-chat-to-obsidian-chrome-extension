@@ -12,12 +12,13 @@ function setStatus(msg, kind = "") {
   el.className = kind;
 }
 
-function readOptions() {
+async function readOptions() {
+  const s = await chrome.storage.sync.get(DEFAULTS);
   return {
-    userName: $("userName").value.trim() || DEFAULTS.userName,
-    assistantName: $("assistantName").value.trim() || DEFAULTS.assistantName,
-    showModel: $("showModel").checked,
-    frontmatter: $("frontmatter").checked,
+    userName: s.userName || DEFAULTS.userName,
+    assistantName: s.assistantName || DEFAULTS.assistantName,
+    showModel: s.showModel,
+    frontmatter: s.frontmatter,
   };
 }
 
@@ -33,7 +34,7 @@ async function exportChat() {
     throw new Error("Open a ChatGPT conversation first.");
   }
 
-  const opts = readOptions();
+  const opts = await readOptions();
   await chrome.storage.sync.set(opts);
 
   await chrome.scripting.executeScript({
@@ -64,7 +65,7 @@ async function withButtons(fn) {
   }
 }
 
-$("download").addEventListener("click", () =>
+$("glowBtn").addEventListener("click", () =>
   withButtons(async () => {
     const r = await exportChat();
     const url = URL.createObjectURL(
@@ -87,10 +88,63 @@ $("copy").addEventListener("click", () =>
   }),
 );
 
+/* Settings stack overlay */
+const settingsPanel = $("settings-panel");
+const settingsBackdrop = $("settings-backdrop");
+const settingsBack = $("settings-back");
+
+function openSettings() {
+  settingsPanel.hidden = false;
+  // force reflow then animate in
+  requestAnimationFrame(() => {
+    settingsPanel.classList.add("open");
+  });
+}
+
+function closeSettings() {
+  settingsPanel.classList.remove("open");
+  settingsPanel.addEventListener(
+    "transitionend",
+    () => {
+      settingsPanel.hidden = true;
+    },
+    { once: true },
+  );
+}
+
+$("settings").addEventListener("click", openSettings);
+settingsBackdrop.addEventListener("click", closeSettings);
+settingsBack.addEventListener("click", closeSettings);
+
+/* Settings persistence (chrome.storage.sync) */
+const SETTING_DEFAULTS = {
+  userName: "You",
+  assistantName: "ChatGPT",
+  showModel: true,
+  frontmatter: true,
+};
+
 (async () => {
-  const s = await chrome.storage.sync.get(DEFAULTS);
-  $("userName").value = s.userName;
-  $("assistantName").value = s.assistantName;
-  $("showModel").checked = s.showModel;
-  $("frontmatter").checked = s.frontmatter;
+  const s = await chrome.storage.sync.get(SETTING_DEFAULTS);
+  $("settings-userName").value = s.userName || SETTING_DEFAULTS.userName;
+  $("settings-assistantName").value =
+    s.assistantName || SETTING_DEFAULTS.assistantName;
+  $("settings-showModel").checked = s.showModel;
+  $("settings-frontmatter").checked = s.frontmatter;
 })();
+
+function persistSettings() {
+  chrome.storage.sync.set({
+    userName: $("settings-userName").value.trim() || SETTING_DEFAULTS.userName,
+    assistantName:
+      $("settings-assistantName").value.trim() ||
+      SETTING_DEFAULTS.assistantName,
+    showModel: $("settings-showModel").checked,
+    frontmatter: $("settings-frontmatter").checked,
+  });
+}
+
+$("settings-userName").addEventListener("input", persistSettings);
+$("settings-assistantName").addEventListener("input", persistSettings);
+$("settings-showModel").addEventListener("change", persistSettings);
+$("settings-frontmatter").addEventListener("change", persistSettings);

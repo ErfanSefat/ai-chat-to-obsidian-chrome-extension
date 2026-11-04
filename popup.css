@@ -1,11 +1,15 @@
 :root {
   --bg: #ffffff;
   --fg: #1d1b26;
+  --secondary: #3a3a3c;
   --muted: #6b6878;
   --line: #dcd9e6;
   --field: #f6f5fa;
   --accent: #6d4fe0;
   --accent-fg: #ffffff;
+  --tint: #007aff;
+  --switch-on: #34c759;
+  --switch-off: #c7c7cc;
   --ok: #1f7a4d;
   --err: #b3261e;
   color-scheme: light dark;
@@ -15,17 +19,23 @@
   :root {
     --bg: #1e1c26;
     --fg: #ecebf2;
+    --secondary: #8e8e93;
     --muted: #a09db0;
     --line: #3a3747;
     --field: #292633;
     --accent: #9b82ff;
     --accent-fg: #14111f;
+    --tint: #0a84ff;
+    --switch-on: #30d158;
+    --switch-off: #58595b;
     --ok: #6fd3a0;
     --err: #ff8a80;
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   width: 320px;
@@ -33,47 +43,185 @@ body {
   padding: 16px;
   background: var(--bg);
   color: var(--fg);
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font:
+    13px/1.45 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
 }
 
-h1 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+h1 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+}
 
-.hint { margin: 0 0 14px; color: var(--muted); }
+.hint {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
 
 code {
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font:
+    12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
   background: var(--field);
   padding: 1px 4px;
   border-radius: 4px;
 }
 
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-
-label { display: block; color: var(--muted); }
-
-input[type="text"] {
-  display: block;
-  width: 100%;
-  margin-top: 3px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--field);
-  color: var(--fg);
-  font: inherit;
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  z-index: 2;
+  margin-bottom: 10px;
 }
 
-input[type="text"]:focus-visible,
-button:focus-visible,
-.check input:focus-visible {
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--fg);
+  font-size: 16px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.icon-btn:hover {
+  background: var(--line);
+}
+.icon-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.check { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: var(--fg); }
-.check input { margin: 0; accent-color: var(--accent); }
+/* ---------- Glow button (integrated from glow-button.html) ---------- */
+.glow-wrap {
+  --gbg: #232323;
+  --gbadge-top: #3a3a3a;
+  --gbadge-bottom: #2b2b2b;
+  --gpurple-1: #c9b3ff;
+  --gpurple-2: #a88bfa;
+  --gpurple-3: #8b5cf6;
+  --gpurple-4: #6c31e3;
+  --gpurple-5: #4b1fb0;
+  --gsize: 250px;
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+  overflow: hidden;
+  margin: 0 -16px 18px -16px;
+}
 
-.actions { display: flex; gap: 8px; margin-top: 14px; }
+.glow-wrap #fx {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glow-wrap .glow-btn {
+  position: relative;
+  z-index: 1;
+  width: var(--gsize);
+  height: var(--gsize);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    filter 0.45s ease,
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.glow-wrap .glow-btn:hover {
+  transform: translateY(-3px);
+}
+.glow-wrap .glow-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+.glow-wrap .glow-btn:focus-visible {
+  outline: none;
+}
+
+.glow-wrap .glow-btn svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.glow-wrap .rim {
+  fill: none;
+  stroke: var(--gpurple-3);
+  stroke-width: 1.5;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.glow-wrap .glow-btn:hover .rim,
+.glow-wrap .glow-btn:focus-visible .rim {
+  opacity: 0.55;
+}
+
+.glow-wrap .fill {
+  transform-origin: 50% 50%;
+  transform: scale(0);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+.glow-wrap .glow-btn.is-fired .fill {
+  transform: scale(1);
+}
+
+.glow-wrap .logo-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.glow-wrap .logo-slot img {
+  width: 30%;
+  height: 30%;
+  object-fit: contain;
+  transition:
+    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.4s ease;
+  filter: drop-shadow(0px 14px 10px rgba(0, 0, 0, 0.5));
+}
+.glow-wrap .glow-btn:hover .logo-slot > * {
+  transform: scale(1.06);
+}
+.glow-wrap .glow-btn.is-fired .logo-slot > * {
+  transform: scale(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-wrap .glow-btn,
+  .glow-wrap .fill {
+    transition-duration: 0.01s;
+    animation: none !important;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: center;
+}
 
 button {
   padding: 8px 12px;
@@ -85,16 +233,220 @@ button {
   cursor: pointer;
 }
 
-button.primary {
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#status {
+  min-height: 18px;
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+#status.ok {
+  color: var(--ok);
+}
+#status.err {
+  color: var(--err);
+}
+
+/* ---------- iOS-style settings stack overlay ---------- */
+.settings-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.25);
+  display: grid;
+  place-items: start;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.settings-panel.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.settings-stack {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 100%;
+  max-width: 320px;
+  height: 100vh;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.12);
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-panel.open .settings-stack {
+  transform: translateX(0);
+}
+
+.settings-navbar {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.settings-back {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--tint);
+  font:
+    17px/1 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  padding: 6px 14px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.settings-back:active {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.settings-navbar h1 {
+  margin: 0;
   flex: 1;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-fg);
+  text-align: center;
+  font-size: 17px;
   font-weight: 600;
 }
 
-button:disabled { opacity: 0.6; cursor: default; }
+.settings-list {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
 
-#status { min-height: 18px; margin: 10px 0 0; color: var(--muted); }
-#status.ok { color: var(--ok); }
-#status.err { color: var(--err); }
+.settings-section-header {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin: 0 12px 10px;
+  padding-top: 8px;
+}
+
+.settings-section {
+}
+
+.settings-section + .settings-section {
+  margin-top: 16px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-section .settings-row:last-child {
+  border-bottom: none;
+}
+
+.settings-row label {
+  font-size: 17px;
+  color: var(--fg);
+  cursor: default;
+  user-select: none;
+}
+
+.settings-row input[type="text"] {
+  font: inherit;
+  font-size: 17px;
+  background: transparent;
+  border: 0;
+  color: var(--fg);
+  text-align: right;
+  width: 160px;
+  outline: none;
+  padding: 2px 4px;
+}
+
+.settings-row input[type="text"]::placeholder {
+  color: var(--secondary);
+}
+
+.settings-row.toggle > label:first-child {
+  cursor: pointer;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 51px;
+  height: 31px;
+  cursor: pointer;
+}
+
+.switch input {
+  display: none;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 15.5px;
+  background: var(--switch-off);
+  transition: background 0.24s ease;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 25px;
+  height: 25px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(0, 0, 0, 0.2);
+  transition: transform 0.24s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--switch-on);
+}
+.switch input:checked ~ .switch-thumb {
+  transform: translateX(20px);
+}
+.switch:active .switch-thumb {
+  transform: scale(0.94);
+}
+
+/* Theme tokens for the stack (reuse popup vars but scoped) */
+.settings-panel :root {
+  /* keep popup theme variables inherited */
+}
+
+@media (prefers-color-scheme: dark) {
+  .settings-panel,
+  .settings-stack {
+    color-scheme: dark;
+  }
+}
