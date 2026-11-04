@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Export to Obsidian</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Export to Obsidian</h1>
+  <p class="hint">Saves the open chat as a note with a <code>chat</code> block for the Chat View plugin.</p>
+
+  <div class="row">
+    <label>Your name
+      <input id="userName" type="text" autocomplete="off">
+    </label>
+    <label>Assistant name
+      <input id="assistantName" type="text" autocomplete="off">
+    </label>
+  </div>
+
+  <label class="check"><input id="showModel" type="checkbox"> Show model name under replies</label>
+  <label class="check"><input id="frontmatter" type="checkbox"> Add properties (title, source, date)</label>
+
+  <div class="actions">
+    <button id="download" class="primary">Download .md</button>
+    <button id="copy">Copy</button>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <script src="popup.js"></script>
+</body>
+</html>
