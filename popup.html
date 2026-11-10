@@ -1,21 +1,53 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <title>Export to Obsidian</title>
+    <script>
+      try {
+        var savedTheme = localStorage.getItem("theme");
+        if (savedTheme === "light" || savedTheme === "dark") {
+          document.documentElement.dataset.theme = savedTheme;
+        }
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header class="toolbar">
       <h1>Obsidianize</h1>
-      <button id="settings" class="icon-btn" aria-label="Settings">⚙️</button>
+      <div class="toolbar-actions">
+        <button
+          id="theme"
+          class="icon-btn theme-toggle"
+          type="button"
+          aria-label="Switch to light mode"
+          aria-pressed="true"
+        >
+          <span class="icon icon-sun" aria-hidden="true"></span>
+          <span class="icon icon-moon" aria-hidden="true"></span>
+        </button>
+        <button
+          id="settings"
+          class="icon-btn"
+          type="button"
+          aria-label="Settings"
+        >
+          <span class="icon icon-settings" aria-hidden="true"></span>
+        </button>
+      </div>
     </header>
 
     <p class="hint">Export you chats with AI chat bots to obsidian files</p>
 
     <div class="glow-wrap">
       <canvas id="fx"></canvas>
-      <button class="glow-btn" id="glowBtn" aria-label="Export chat">
+      <button
+        class="glow-btn"
+        id="glowBtn"
+        type="button"
+        aria-label="Export chat"
+      >
         <svg viewBox="0 0 300 300" aria-hidden="true">
           <defs>
             <linearGradient id="badgeGrad" x1="0" y1="0" x2="0" y2="1">
@@ -23,9 +55,9 @@
               <stop offset="1" stop-color="var(--gbadge-bottom)" />
             </linearGradient>
             <radialGradient id="fillGrad" cx="50%" cy="40%" r="70%">
-              <stop offset="0" stop-color="#b79cff" />
-              <stop offset=".55" stop-color="#8b5cf6" />
-              <stop offset="1" stop-color="#5b27c9" />
+              <stop offset="0" stop-color="var(--g-1)" />
+              <stop offset=".55" stop-color="var(--g-3)" />
+              <stop offset="1" stop-color="var(--g-5)" />
             </radialGradient>
             <clipPath id="shapeClip"><path class="shape-path" /></clipPath>
           </defs>
@@ -46,23 +78,31 @@
     </div>
 
     <div class="actions">
-      <button id="copy">Copy</button>
+      <button id="copy" class="btn" type="button">
+        <span class="icon icon-copy" aria-hidden="true"></span>
+        Copy
+      </button>
     </div>
     <p id="status" role="status" aria-live="polite"></p>
 
-    <!-- iOS-style settings stack overlay (hidden by default) -->
     <div
       id="settings-panel"
       class="settings-panel"
       role="dialog"
       aria-modal="true"
       aria-label="Settings"
+      hidden
     >
       <div class="settings-backdrop" id="settings-backdrop"></div>
       <div class="settings-stack">
         <nav class="settings-navbar">
-          <button id="settings-back" class="settings-back" aria-label="Back">
-            ‹
+          <button
+            id="settings-back"
+            class="icon-btn"
+            type="button"
+            aria-label="Back"
+          >
+            <span class="icon icon-chevron-left" aria-hidden="true"></span>
           </button>
           <h1>Settings</h1>
         </nav>
@@ -70,36 +110,70 @@
           <div class="settings-section-header">Profile</div>
           <div class="settings-section">
             <div class="settings-row">
-              <label>User name</label>
+              <span class="icon icon-user" aria-hidden="true"></span>
+              <label class="settings-label" for="settings-userName"
+                >User name</label
+              >
               <input
                 id="settings-userName"
                 type="text"
                 placeholder="You"
                 autocomplete="off"
+                spellcheck="false"
               />
             </div>
             <div class="settings-row">
-              <label>Assistant name</label>
+              <span class="icon icon-bot" aria-hidden="true"></span>
+              <label class="settings-label" for="settings-assistantName"
+                >Assistant name</label
+              >
               <input
                 id="settings-assistantName"
                 type="text"
                 placeholder="ChatGPT"
                 autocomplete="off"
+                spellcheck="false"
               />
             </div>
           </div>
+
           <div class="settings-section-header">Export</div>
           <div class="settings-section">
-            <div class="settings-row toggle">
-              <label>Show model name under replies</label>
+            <div class="settings-row">
+              <span class="icon icon-folder" aria-hidden="true"></span>
+              <div class="settings-copy">
+                <span class="settings-label" id="settings-dirHeading"
+                  >Save folder</span
+                >
+                <span class="settings-meta" id="settings-dirLabel"
+                  >Browser downloads</span
+                >
+                <span
+                  id="settings-dirError"
+                  class="settings-error"
+                  hidden
+                ></span>
+              </div>
+              <button id="settings-chooseDir" class="btn" type="button">
+                Choose
+              </button>
+            </div>
+            <div class="settings-row">
+              <span class="icon icon-cpu" aria-hidden="true"></span>
+              <label class="settings-label" for="settings-showModel"
+                >Show model name under replies</label
+              >
               <label class="switch" aria-label="Show model name under replies">
                 <input id="settings-showModel" type="checkbox" checked />
                 <span class="switch-track"></span>
                 <span class="switch-thumb"></span>
               </label>
             </div>
-            <div class="settings-row toggle">
-              <label>Add properties (title, source, date)</label>
+            <div class="settings-row">
+              <span class="icon icon-braces" aria-hidden="true"></span>
+              <label class="settings-label" for="settings-frontmatter"
+                >Add properties (title, source, date)</label
+              >
               <label class="switch" aria-label="Add properties">
                 <input id="settings-frontmatter" type="checkbox" checked />
                 <span class="switch-track"></span>
