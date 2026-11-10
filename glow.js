@@ -13,8 +13,8 @@
 
   /* scalloped badge outline: 8 soft bumps */
   const bumps = 8,
-    base = 98,
-    amp = 9,
+    base = 100,
+    amp = 8,
     steps = 240;
   let d = "";
   for (let i = 0; i <= steps; i++) {
