@@ -264,35 +264,104 @@
   }
 
   // ---------- reading the conversation ----------
+  //
+  // ChatGPT is a single-page app: when you open another chat, parts of the
+  // previous conversation can linger in the DOM (hidden, or still being
+  // swapped out). So we only read nodes that are really on screen, make sure
+  // they belong to one conversation, and wait for the page to settle first.
+
+  const USER_SEL = "[data-user-message-bubble='true']";
+  const BOT_SEL = "[data-markdown-text-style='assistant-message']";
+  const BOT_FALLBACK_SEL = "[data-message-author-role='assistant'] .markdown";
+  const TURN_SEL = "article, [data-testid^='conversation-turn']";
+
+  function isVisible(el) {
+    if (el.closest("[hidden], [inert]")) return false;
+    if (typeof el.checkVisibility === "function") {
+      return el.checkVisibility({ visibilityProperty: true });
+    }
+    return el.getClientRects().length > 0;
+  }
+
+  function candidates() {
+    let bots = [...document.querySelectorAll(BOT_SEL)];
+    if (!bots.length) bots = [...document.querySelectorAll(BOT_FALLBACK_SEL)];
+    const users = [...document.querySelectorAll(USER_SEL)];
+    return [
+      ...users.map((el) => ({ role: "user", el })),
+      ...bots.map((el) => ({ role: "assistant", el })),
+    ].filter((m) => isVisible(m.el));
+  }
+
+  // If two different containers hold messages, keep the one the person is
+  // actually looking at (most messages inside / near the viewport).
+  function pickThread(list) {
+    const groups = new Map();
+    for (const m of list) {
+      const turn = m.el.closest(TURN_SEL);
+      const key = (turn && turn.parentElement) || document.body;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    }
+    if (groups.size <= 1) return list;
+    const vh = window.innerHeight;
+    let best = null;
+    let bestScore = -1;
+    for (const items of groups.values()) {
+      const score = items.filter((m) => {
+        const r = m.el.getBoundingClientRect();
+        return r.bottom > -vh && r.top < vh * 2;
+      }).length;
+      if (score >= bestScore) {
+        best = items;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  function modelOf(el) {
+    const holder =
+      el.closest("[data-message-model-slug]") ||
+      (el.closest(TURN_SEL) || el).querySelector("[data-message-model-slug]");
+    return holder ? holder.getAttribute("data-message-model-slug") || "" : "";
+  }
 
   function collect() {
+    const picked = pickThread(candidates());
+    const seen = new Set();
     const out = [];
 
-    // User messages: data-user-message-bubble="true", text in .whitespace-pre-wrap
-    document
-      .querySelectorAll("[data-user-message-bubble='true']")
-      .forEach((el) => {
+    for (const { role, el } of picked) {
+      const holder = el.closest("[data-message-id]");
+      const id = holder && holder.getAttribute("data-message-id");
+      if (id) {
+        if (seen.has(id + role)) continue;
+        seen.add(id + role);
+      }
+
+      let text;
+      if (role === "user") {
         const src = el.querySelector(".whitespace-pre-wrap") || el;
-        let text = (src.innerText || src.textContent || "").trim();
+        text = (src.innerText || src.textContent || "").trim();
         const imgs = el.querySelectorAll("img").length;
         if (imgs) {
           const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
           text = text ? text + "\n\n" + marks : marks;
         }
-        if (!text) return;
-        out.push({ role: "user", text, model: "", _el: el });
+      } else {
+        text = container(el).trim();
+      }
+      if (!text) continue;
+      out.push({
+        role,
+        text,
+        model: role === "assistant" ? modelOf(el) : "",
+        _el: el,
       });
+    }
 
-    // Assistant messages: data-markdown-text-style="assistant-message"
-    document
-      .querySelectorAll("[data-markdown-text-style='assistant-message']")
-      .forEach((el) => {
-        let text = container(el).trim();
-        if (!text) return;
-        out.push({ role: "assistant", text, model: "", _el: el });
-      });
-
-    // Sort by document order so messages appear in conversation sequence
+    // Conversation order = document order.
     out.sort((a, b) => {
       const pos = a._el.compareDocumentPosition(b._el);
       if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
@@ -300,8 +369,35 @@
       return 0;
     });
 
-    // Strip internal node reference before returning
     return out.map(({ _el, ...rest }) => rest);
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // A cheap fingerprint of what is currently on screen.
+  function fingerprint() {
+    return pickThread(candidates())
+      .map((m) => m.role[0] + m.el.textContent.length)
+      .join(",");
+  }
+
+  // Wait until the visible messages stop changing (page finished switching chats).
+  async function settle(maxMs = 3000) {
+    const start = Date.now();
+    let prev = fingerprint();
+    let stable = 0;
+    while (Date.now() - start < maxMs && stable < 3) {
+      await sleep(120);
+      const now = fingerprint();
+      stable = now === prev ? stable + 1 : 0;
+      prev = now;
+    }
+  }
+
+  function isGenerating() {
+    return !!document.querySelector(
+      "[data-testid='stop-button'], button[aria-label='Stop streaming']",
+    );
   }
 
   // ---------- Chat View output ----------
@@ -349,14 +445,17 @@
     return `${f}chat\n${inner}\n${f}\n`;
   }
 
-  window.__aiChatToObsidian = function (opts) {
+  window.__aiChatToObsidian = async function (opts) {
+    if (isGenerating()) {
+      return { error: "ChatGPT is still replying. Wait for it to finish." };
+    }
+    await settle();
     const msgs = collect();
     if (!msgs.length) {
       return { error: "No messages found. Open a conversation and try again." };
     }
-    const title =
-      document.title.replace(/\s*[-|–]\s*ChatGPT\s*$/i, "").trim() ||
-      "ChatGPT conversation";
+    let title = document.title.replace(/\s*[-|–]\s*ChatGPT\s*$/i, "").trim();
+    if (!title || /^ChatGPT$/i.test(title)) title = "ChatGPT conversation";
     let md = "";
     if (opts.frontmatter) {
       md +=

@@ -125,8 +125,27 @@ function safeName(name) {
   return base || "chat.md";
 }
 
+/* Never overwrite an earlier export that happens to share a title. */
+async function freeName(handle, filename) {
+  const name = safeName(filename);
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  for (let i = 1; i < 1000; i++) {
+    const candidate = i === 1 ? name : `${stem} (${i})${ext}`;
+    try {
+      await handle.getFileHandle(candidate);
+    } catch (e) {
+      if (e && e.name === "NotFoundError") return candidate;
+      throw e;
+    }
+  }
+  return name;
+}
+
 async function writeMarkdown(handle, filename, markdown) {
-  const file = await handle.getFileHandle(safeName(filename), { create: true });
+  const finalName = await freeName(handle, filename);
+  const file = await handle.getFileHandle(finalName, { create: true });
   const writable = await file.createWritable();
   await writable.write(markdown);
   await writable.close();
