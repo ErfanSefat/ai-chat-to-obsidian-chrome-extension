@@ -5,7 +5,13 @@ const DEFAULTS = {
   showModel: true,
   frontmatter: true,
   theme: "dark",
+  showHint: true,
 };
+
+/* Download page of the Obsidian-Chat-View plugin. Add the URL here. */
+const PLUGIN_URL = "#";
+
+const TOAST_MS = 10000;
 
 const DB_NAME = "obsidianize";
 const STORE = "handles";
@@ -14,7 +20,27 @@ const DIR_KEY = "downloadDir";
 function setStatus(msg, kind = "") {
   const el = $("status");
   el.textContent = msg;
-  el.className = kind;
+  el.classList.toggle("text-success", kind === "ok");
+  el.classList.toggle("text-muted", kind !== "ok");
+}
+
+let toastTimer;
+
+function showToast(msg) {
+  const toast = $("toast");
+  $("toast-text").textContent = msg;
+  toast.hidden = false;
+  /* restart the entrance animation if a new error replaces an old one */
+  toast.style.animation = "none";
+  void toast.offsetWidth;
+  toast.style.animation = "";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, TOAST_MS);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("toast").hidden = true;
 }
 
 function setDirError(msg) {
@@ -165,21 +191,26 @@ async function exportChat() {
   return out;
 }
 
-async function withButtons(fn) {
-  const buttons = [$("glowBtn"), $("copy")];
-  buttons.forEach((b) => (b.disabled = true));
+async function runExport(task) {
+  const btn = $("glowBtn");
+  btn.disabled = true;
+  hideToast();
   setStatus("Reading the conversation…");
   try {
-    await fn();
+    const message = await task();
+    setStatus(message, "ok");
+    window.glowFx.success();
   } catch (e) {
-    setStatus(e.message, "err");
+    setStatus("");
+    showToast(e.message || "Export failed.");
+    window.glowFx.error();
   } finally {
-    buttons.forEach((b) => (b.disabled = false));
+    btn.disabled = false;
   }
 }
 
 $("glowBtn").addEventListener("click", () =>
-  withButtons(async () => {
+  runExport(async () => {
     const savedDir = await loadDirHandle();
     let dir = null;
     if (savedDir) {
@@ -193,8 +224,7 @@ $("glowBtn").addEventListener("click", () =>
     if (dir) {
       try {
         await writeMarkdown(dir, r.filename, r.markdown);
-        setStatus(`Saved ${r.count} messages to ${dir.name}`, "ok");
-        return;
+        return `Saved ${r.count} messages to ${dir.name}`;
       } catch (e) {
         downloadMarkdown(r.filename, r.markdown);
         throw new Error(
@@ -203,18 +233,12 @@ $("glowBtn").addEventListener("click", () =>
       }
     }
     downloadMarkdown(r.filename, r.markdown);
-    const where = savedDir
-      ? `${r.filename} (folder access was denied)`
-      : r.filename;
-    setStatus(`Saved ${r.count} messages as ${where}`, savedDir ? "err" : "ok");
-  }),
-);
-
-$("copy").addEventListener("click", () =>
-  withButtons(async () => {
-    const r = await exportChat();
-    await navigator.clipboard.writeText(r.markdown);
-    setStatus(`Copied ${r.count} messages.`, "ok");
+    if (savedDir) {
+      throw new Error(
+        `Folder access was denied. Downloaded ${r.filename} instead.`,
+      );
+    }
+    return `Saved ${r.count} messages as ${r.filename}`;
   }),
 );
 
@@ -251,13 +275,7 @@ document.addEventListener("keydown", (event) => {
 function applyTheme(theme) {
   const next = theme === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
-  const dark = next === "dark";
-  const btn = $("theme");
-  btn.setAttribute("aria-pressed", dark ? "true" : "false");
-  btn.setAttribute(
-    "aria-label",
-    dark ? "Switch to light mode" : "Switch to dark mode",
-  );
+  $("settings-darkMode").checked = next === "dark";
   try {
     localStorage.setItem("theme", next);
   } catch (_) {
@@ -266,13 +284,20 @@ function applyTheme(theme) {
   return next;
 }
 
-applyTheme(document.documentElement.dataset.theme || "dark");
+function applyHint(show) {
+  const visible = show !== false;
+  if (visible) delete document.documentElement.dataset.hint;
+  else document.documentElement.dataset.hint = "off";
+  $("settings-showHint").checked = visible;
+  try {
+    localStorage.setItem("showHint", String(visible));
+  } catch (_) {
+    /* private mode */
+  }
+}
 
-$("theme").addEventListener("click", async () => {
-  const next =
-    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  applyTheme(next);
-  await storage.set({ theme: next });
+document.querySelectorAll(".plugin-link").forEach((a) => {
+  a.href = PLUGIN_URL;
 });
 
 $("settings-chooseDir").addEventListener("click", async () => {
@@ -297,6 +322,7 @@ $("settings-chooseDir").addEventListener("click", async () => {
 (async () => {
   const s = await storage.get(DEFAULTS);
   applyTheme(s.theme || DEFAULTS.theme);
+  applyHint(s.showHint);
   $("settings-userName").value = s.userName || DEFAULTS.userName;
   $("settings-assistantName").value = s.assistantName || DEFAULTS.assistantName;
   $("settings-showModel").checked = s.showModel;
@@ -316,6 +342,7 @@ function persistSettings() {
     showModel: $("settings-showModel").checked,
     frontmatter: $("settings-frontmatter").checked,
     theme: document.documentElement.dataset.theme || "dark",
+    showHint: $("settings-showHint").checked,
   });
 }
 
@@ -323,3 +350,11 @@ $("settings-userName").addEventListener("input", persistSettings);
 $("settings-assistantName").addEventListener("input", persistSettings);
 $("settings-showModel").addEventListener("change", persistSettings);
 $("settings-frontmatter").addEventListener("change", persistSettings);
+$("settings-darkMode").addEventListener("change", (event) => {
+  applyTheme(event.target.checked ? "dark" : "light");
+  persistSettings();
+});
+$("settings-showHint").addEventListener("change", (event) => {
+  applyHint(event.target.checked);
+  persistSettings();
+});

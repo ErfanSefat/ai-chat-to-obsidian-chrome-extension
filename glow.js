@@ -225,14 +225,27 @@
     hovering = false;
   });
 
-  let timer;
-  btn.addEventListener("click", () => {
-    btn.classList.add("is-fired");
-    fire();
-    clearTimeout(timer);
-    // drain back after a moment so you can click it again
-    timer = setTimeout(() => btn.classList.remove("is-fired"), 2600);
-    // hook: put what the button should actually do here
-    // window.location.href = "...";
-  });
+  /* ---------- public API (called by popup.js once the result is known) ---------- */
+  let resetTimer;
+  const RESET_MS = 2600;
+
+  function settle(cls) {
+    clearTimeout(resetTimer);
+    btn.classList.remove("is-fired", "is-error");
+    void btn.offsetWidth; // restart CSS animations if triggered back to back
+    btn.classList.add(cls);
+    resetTimer = setTimeout(() => btn.classList.remove(cls), RESET_MS);
+  }
+
+  window.glowFx = {
+    /* successful export: fill the badge and fire the burst */
+    success() {
+      settle("is-fired");
+      fire();
+    },
+    /* failed export: tint red and shake, no fireworks */
+    error() {
+      settle("is-error");
+    },
+  };
 })();

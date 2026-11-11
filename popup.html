@@ -4,10 +4,14 @@
     <meta charset="utf-8" />
     <title>Export to Obsidian</title>
     <script>
+      /* Apply saved appearance before first paint to avoid a flash. */
       try {
         var savedTheme = localStorage.getItem("theme");
         if (savedTheme === "light" || savedTheme === "dark") {
           document.documentElement.dataset.theme = savedTheme;
+        }
+        if (localStorage.getItem("showHint") === "false") {
+          document.documentElement.dataset.hint = "off";
         }
       } catch (e) {}
     </script>
@@ -15,30 +19,18 @@
   </head>
   <body>
     <header class="toolbar">
-      <h1>Obsidianize</h1>
-      <div class="toolbar-actions">
-        <button
-          id="theme"
-          class="icon-btn theme-toggle"
-          type="button"
-          aria-label="Switch to light mode"
-          aria-pressed="true"
-        >
-          <span class="icon icon-sun" aria-hidden="true"></span>
-          <span class="icon icon-moon" aria-hidden="true"></span>
-        </button>
-        <button
-          id="settings"
-          class="icon-btn"
-          type="button"
-          aria-label="Settings"
-        >
-          <span class="icon icon-settings" aria-hidden="true"></span>
-        </button>
-      </div>
+      <h2>Obsidianize</h2>
+      <button
+        id="settings"
+        class="icon-btn"
+        type="button"
+        aria-label="Settings"
+      >
+        <span class="icon icon-settings" aria-hidden="true"></span>
+      </button>
     </header>
 
-    <p class="hint">Export you chats with AI chat bots to obsidian files</p>
+    <h3>Export you chats with AI chat bots to obsidian files</h3>
 
     <div class="glow-wrap">
       <canvas id="fx"></canvas>
@@ -77,13 +69,23 @@
       </button>
     </div>
 
-    <div class="actions">
-      <button id="copy" class="btn" type="button">
-        <span class="icon icon-copy" aria-hidden="true"></span>
-        Copy
-      </button>
+    <div id="toast" class="toast" role="alert" hidden>
+      <h5 id="toast-text" class="text-error"></h5>
     </div>
-    <p id="status" role="status" aria-live="polite"></p>
+
+    <h5 id="status" class="text-muted" role="status" aria-live="polite"></h5>
+
+    <h5 class="hint text-muted hint-main">
+      Install
+      <a
+        class="link plugin-link"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Obsidian-Chat-View</a
+      >
+      plugin to display your exported conversations in a chat-style layout
+    </h5>
 
     <div
       id="settings-panel"
@@ -107,13 +109,16 @@
           <h1>Settings</h1>
         </nav>
         <div class="settings-list">
-          <div class="settings-section-header">Profile</div>
+          <h4 class="section-title text-muted">Profile</h4>
           <div class="settings-section">
             <div class="settings-row">
-              <span class="icon icon-user" aria-hidden="true"></span>
-              <label class="settings-label" for="settings-userName"
-                >User name</label
-              >
+              <span
+                class="icon icon-user text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-userName">User name</label>
+              </h4>
               <input
                 id="settings-userName"
                 type="text"
@@ -123,10 +128,13 @@
               />
             </div>
             <div class="settings-row">
-              <span class="icon icon-bot" aria-hidden="true"></span>
-              <label class="settings-label" for="settings-assistantName"
-                >Assistant name</label
-              >
+              <span
+                class="icon icon-bot text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-assistantName">Assistant name</label>
+              </h4>
               <input
                 id="settings-assistantName"
                 type="text"
@@ -137,50 +145,103 @@
             </div>
           </div>
 
-          <div class="settings-section-header">Export</div>
+          <h4 class="section-title text-muted">Export</h4>
           <div class="settings-section">
             <div class="settings-row">
-              <span class="icon icon-folder" aria-hidden="true"></span>
+              <span
+                class="icon icon-folder text-secondary"
+                aria-hidden="true"
+              ></span>
               <div class="settings-copy">
-                <span class="settings-label" id="settings-dirHeading"
-                  >Save folder</span
-                >
-                <span class="settings-meta" id="settings-dirLabel"
-                  >Browser downloads</span
-                >
-                <span
-                  id="settings-dirError"
-                  class="settings-error"
-                  hidden
-                ></span>
+                <h4 class="settings-label" id="settings-dirHeading">
+                  Save folder
+                </h4>
+                <h5 class="text-muted settings-meta" id="settings-dirLabel">
+                  Browser downloads
+                </h5>
+                <h5 id="settings-dirError" class="text-error" hidden></h5>
               </div>
               <button id="settings-chooseDir" class="btn" type="button">
                 Choose
               </button>
             </div>
             <div class="settings-row">
-              <span class="icon icon-cpu" aria-hidden="true"></span>
-              <label class="settings-label" for="settings-showModel"
-                >Show model name under replies</label
-              >
-              <label class="switch" aria-label="Show model name under replies">
+              <span
+                class="icon icon-cpu text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-showModel"
+                  >Show model name under replies</label
+                >
+              </h4>
+              <label class="switch">
                 <input id="settings-showModel" type="checkbox" checked />
                 <span class="switch-track"></span>
                 <span class="switch-thumb"></span>
               </label>
             </div>
             <div class="settings-row">
-              <span class="icon icon-braces" aria-hidden="true"></span>
-              <label class="settings-label" for="settings-frontmatter"
-                >Add properties (title, source, date)</label
-              >
-              <label class="switch" aria-label="Add properties">
+              <span
+                class="icon icon-braces text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-frontmatter"
+                  >Add properties (title, source, date)</label
+                >
+              </h4>
+              <label class="switch">
                 <input id="settings-frontmatter" type="checkbox" checked />
                 <span class="switch-track"></span>
                 <span class="switch-thumb"></span>
               </label>
             </div>
           </div>
+
+          <h4 class="section-title text-muted">Layout</h4>
+          <div class="settings-section">
+            <div class="settings-row">
+              <span
+                class="icon icon-moon text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-darkMode">Dark mode</label>
+              </h4>
+              <label class="switch">
+                <input id="settings-darkMode" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-thumb"></span>
+              </label>
+            </div>
+            <div class="settings-row">
+              <span
+                class="icon icon-info text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-showHint">Show the plugin hint</label>
+              </h4>
+              <label class="switch">
+                <input id="settings-showHint" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-thumb"></span>
+              </label>
+            </div>
+          </div>
+
+          <h5 class="hint text-muted">
+            Install
+            <a
+              class="link plugin-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Obsidian-Chat-View</a
+            >
+            plugin to display your exported conversations in a chat-style layout
+          </h5>
         </div>
       </div>
     </div>
