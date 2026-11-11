@@ -52,6 +52,10 @@
   --shadow-far: oklch(0.3 0.06 271 / 22%);
 }
 
+:root {
+  --brand: oklch(0.507 0.244 289.69 / 1);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -227,6 +231,9 @@ h5 {
 .icon-folder {
   --icon: url("assets/icons/folder.svg");
 }
+.icon-files {
+  --icon: url("assets/icons/files.svg");
+}
 .icon-info {
   --icon: url("assets/icons/info.svg");
 }
@@ -300,11 +307,11 @@ h5 {
 .glow-wrap {
   --gbadge-top: var(--badge-top);
   --gbadge-bottom: var(--badge-bottom);
-  --g-1: color-mix(in oklch, var(--primary) 28%, white);
-  --g-2: color-mix(in oklch, var(--primary) 62%, white);
-  --g-3: var(--primary);
-  --g-4: color-mix(in oklch, var(--primary) 78%, black);
-  --g-5: color-mix(in oklch, var(--primary) 58%, black);
+  --g-1: color-mix(in oklch, var(--brand) 55%, white);
+  --g-2: color-mix(in oklch, var(--brand) 78%, white);
+  --g-3: var(--brand);
+  --g-4: color-mix(in oklch, var(--brand) 78%, black);
+  --g-5: color-mix(in oklch, var(--brand) 58%, black);
   --gsize: 250px;
   position: relative;
   flex: 1;
@@ -319,15 +326,16 @@ h5 {
 }
 
 .toast {
+  --toast-color: var(--text-3);
   position: absolute;
   left: 0;
   right: 0;
   bottom: 46px;
   padding: 8px 12px;
-  border: 1px solid color-mix(in oklch, currentColor 40%, transparent);
+  border: 1px solid color-mix(in oklch, var(--toast-color) 40%, transparent);
   border-radius: calc(var(--radius) - 2px);
-  background: color-mix(in oklch, currentColor 12%, var(--bg-elevated));
-  color: var(--text-3);
+  background: color-mix(in srgb, var(--toast-color) 12%, var(--bg-elevated));
+  color: var(--toast-color);
   opacity: 0;
   visibility: hidden;
   transform: translateY(8px);
@@ -350,11 +358,11 @@ h5 {
 }
 
 .toast.is-error {
-  color: var(--error);
+  --toast-color: var(--error);
 }
 
 .toast.is-success {
-  color: var(--success);
+  --toast-color: var(--success);
 }
 
 .glow-wrap #fx {
@@ -414,9 +422,7 @@ h5 {
 }
 .glow-wrap .glow-btn.is-fired svg {
   filter: drop-shadow(0 3px 4px var(--shadow-near))
-    drop-shadow(
-      0 18px 30px color-mix(in oklch, var(--primary) 55%, transparent)
-    );
+    drop-shadow(0 18px 30px color-mix(in oklch, var(--brand) 20%, transparent));
 }
 .glow-wrap .glow-btn.is-error svg {
   filter: drop-shadow(0 3px 4px var(--shadow-near))
@@ -425,8 +431,8 @@ h5 {
 
 .glow-wrap .rim {
   fill: none;
-  stroke: var(--primary);
-  stroke-width: 1.5;
+  stroke: var(--brand);
+  stroke-width: 2;
   opacity: 0;
   transition: opacity 0.4s ease;
 }
@@ -436,8 +442,22 @@ h5 {
   stroke-width: 1;
 }
 .glow-wrap .glow-btn:hover .rim,
-.glow-wrap .glow-btn:focus-visible .rim {
-  opacity: 0.7;
+.glow-wrap .glow-btn:focus-visible .rim,
+.glow-wrap .glow-btn.is-fired .rim {
+  opacity: 1;
+}
+
+/* purple background on hover (full purple fill comes with the click) */
+.glow-wrap .hover-bg {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.glow-wrap .glow-btn:hover .hover-bg,
+.glow-wrap .glow-btn:focus-visible .hover-bg {
+  opacity: 0.55;
+}
+.glow-wrap .glow-btn.is-error .hover-bg {
+  opacity: 0;
 }
 
 .glow-wrap .fill {
@@ -556,7 +576,7 @@ h5 {
   top: 0;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
-  padding: 10px 12px;
+  padding: 20px 12px 10px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -625,7 +645,8 @@ h5 {
   white-space: nowrap;
 }
 
-.settings-row input[type="text"] {
+.settings-row input[type="text"],
+.settings-row select {
   font: inherit;
   height: 28px;
   width: 118px;
@@ -638,11 +659,23 @@ h5 {
   outline: none;
 }
 
+.settings-row select {
+  width: auto;
+  padding-right: 4px;
+  cursor: pointer;
+}
+
+.settings-row select option {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
 .settings-row input[type="text"]::placeholder {
   color: var(--text-disabled);
 }
 
-.settings-row input[type="text"]:focus {
+.settings-row input[type="text"]:focus,
+.settings-row select:focus {
   border-color: var(--ring-c);
   box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring-c) 35%, transparent);
 }

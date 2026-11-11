@@ -6,6 +6,7 @@ const DEFAULTS = {
   frontmatter: true,
   theme: "dark",
   showHint: true,
+  onConflict: "number",
 };
 
 /* Download page of the Obsidian-Chat-View plugin. Add the URL here. */
@@ -125,30 +126,70 @@ function safeName(name) {
   return base || "chat.md";
 }
 
-/* Never overwrite an earlier export that happens to share a title. */
-async function freeName(handle, filename) {
+/* Remembers which file each chat (by id, not title) was last saved to. */
+const exportIndex = {
+  async get() {
+    if (globalThis.chrome?.storage?.local) {
+      return (await chrome.storage.local.get({ exports: {} })).exports;
+    }
+    return JSON.parse(localStorage.getItem("obsidianize-exports") || "{}");
+  },
+  async remember(chatId, entry) {
+    const all = await this.get();
+    all[chatId] = entry;
+    if (globalThis.chrome?.storage?.local) {
+      await chrome.storage.local.set({ exports: all });
+    } else {
+      localStorage.setItem("obsidianize-exports", JSON.stringify(all));
+    }
+  },
+};
+
+async function fileExists(dir, name) {
+  try {
+    await dir.getFileHandle(name);
+    return true;
+  } catch (e) {
+    if (e && e.name === "NotFoundError") return false;
+    throw e;
+  }
+}
+
+/* First free "Title.md", "Title (2).md", ... */
+async function freeName(dir, filename) {
   const name = safeName(filename);
   const dot = name.lastIndexOf(".");
   const stem = dot > 0 ? name.slice(0, dot) : name;
   const ext = dot > 0 ? name.slice(dot) : "";
   for (let i = 1; i < 1000; i++) {
     const candidate = i === 1 ? name : `${stem} (${i})${ext}`;
-    try {
-      await handle.getFileHandle(candidate);
-    } catch (e) {
-      if (e && e.name === "NotFoundError") return candidate;
-      throw e;
-    }
+    if (!(await fileExists(dir, candidate))) return candidate;
   }
   return name;
 }
 
-async function writeMarkdown(handle, filename, markdown) {
-  const finalName = await freeName(handle, filename);
-  const file = await handle.getFileHandle(finalName, { create: true });
+/*
+ * Chats are told apart by id. Overwrite mode only reuses the file this exact
+ * chat was saved to before; any other chat with the same title gets its own
+ * numbered file, so two chats never replace each other.
+ */
+async function writeMarkdown(dir, r, mode) {
+  let name;
+  let overwritten = false;
+  const known = r.chatId && (await exportIndex.get())[r.chatId];
+  if (mode === "overwrite" && known && known.dir === dir.name) {
+    name = known.file;
+    overwritten = await fileExists(dir, name);
+  } else {
+    name = await freeName(dir, r.filename);
+  }
+  const file = await dir.getFileHandle(safeName(name), { create: true });
   const writable = await file.createWritable();
-  await writable.write(markdown);
+  await writable.write(r.markdown);
   await writable.close();
+  if (r.chatId)
+    await exportIndex.remember(r.chatId, { file: name, dir: dir.name });
+  return { name, overwritten };
 }
 
 function downloadMarkdown(filename, markdown) {
@@ -169,6 +210,7 @@ async function readOptions() {
     assistantName: s.assistantName || DEFAULTS.assistantName,
     showModel: s.showModel,
     frontmatter: s.frontmatter,
+    onConflict: s.onConflict === "overwrite" ? "overwrite" : "number",
   };
 }
 
@@ -233,10 +275,11 @@ $("glowBtn").addEventListener("click", () =>
       if (perm === "granted") dir = savedDir;
     }
     const r = await exportChat();
+    const opts = await readOptions();
     if (dir) {
       try {
-        await writeMarkdown(dir, r.filename, r.markdown);
-        return `Saved ${r.count} messages to ${dir.name}`;
+        const out = await writeMarkdown(dir, r, opts.onConflict);
+        return `${out.overwritten ? "Updated" : "Saved"} ${r.count} messages as ${out.name}`;
       } catch (e) {
         downloadMarkdown(r.filename, r.markdown);
         throw new Error(
@@ -339,6 +382,8 @@ $("settings-chooseDir").addEventListener("click", async () => {
   $("settings-assistantName").value = s.assistantName || DEFAULTS.assistantName;
   $("settings-showModel").checked = s.showModel;
   $("settings-frontmatter").checked = s.frontmatter;
+  $("settings-onConflict").value =
+    s.onConflict === "overwrite" ? "overwrite" : "number";
   try {
     renderDirectory(await loadDirHandle());
   } catch (_) {
@@ -353,6 +398,7 @@ function persistSettings() {
       $("settings-assistantName").value.trim() || DEFAULTS.assistantName,
     showModel: $("settings-showModel").checked,
     frontmatter: $("settings-frontmatter").checked,
+    onConflict: $("settings-onConflict").value,
     theme: document.documentElement.dataset.theme || "dark",
     showHint: $("settings-showHint").checked,
   });
@@ -362,6 +408,7 @@ $("settings-userName").addEventListener("input", persistSettings);
 $("settings-assistantName").addEventListener("input", persistSettings);
 $("settings-showModel").addEventListener("change", persistSettings);
 $("settings-frontmatter").addEventListener("change", persistSettings);
+$("settings-onConflict").addEventListener("change", persistSettings);
 $("settings-darkMode").addEventListener("change", (event) => {
   applyTheme(event.target.checked ? "dark" : "light");
   persistSettings();

@@ -107,7 +107,7 @@
           >
             <span class="icon icon-chevron-left" aria-hidden="true"></span>
           </button>
-          <h1>Settings</h1>
+          <h2>Settings</h2>
         </nav>
         <div class="settings-list">
           <h4 class="section-title text-muted">Profile</h4>
@@ -165,6 +165,21 @@
               <button id="settings-chooseDir" class="btn" type="button">
                 Choose
               </button>
+            </div>
+            <div class="settings-row">
+              <span
+                class="icon icon-files text-secondary"
+                aria-hidden="true"
+              ></span>
+              <h4 class="settings-label">
+                <label for="settings-onConflict"
+                  >Export the same chat again</label
+                >
+              </h4>
+              <select id="settings-onConflict">
+                <option value="number">Add a number</option>
+                <option value="overwrite">Overwrite</option>
+              </select>
             </div>
             <div class="settings-row">
               <span

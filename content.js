@@ -456,12 +456,14 @@
     }
     let title = document.title.replace(/\s*[-|–]\s*ChatGPT\s*$/i, "").trim();
     if (!title || /^ChatGPT$/i.test(title)) title = "ChatGPT conversation";
+    const chatId = (location.pathname.match(/\/c\/([\w-]+)/) || [])[1] || "";
     let md = "";
     if (opts.frontmatter) {
       md +=
         "---\n" +
         `title: "${title.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"\n` +
         `source: ${location.origin}${location.pathname}\n` +
+        (chatId ? `chat_id: ${chatId}\n` : "") +
         `exported: ${new Date().toISOString().slice(0, 10)}\n` +
         "tags:\n  - chatgpt\n" +
         "---\n\n";
@@ -473,6 +475,6 @@
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 100) + ".md";
-    return { markdown: md, filename, count: msgs.length };
+    return { markdown: md, filename, count: msgs.length, chatId };
   };
 })();
