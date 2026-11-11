@@ -105,6 +105,7 @@ h2 {
 h3 {
   font-size: 16px;
   font-weight: 400;
+  line-height: 18px;
 }
 
 h4 {
@@ -560,7 +561,6 @@ h5 {
   position: absolute;
   inset: 0;
   background: var(--bg);
-  border-left: 1px solid var(--border);
   transform: translateX(12px);
   transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
   display: flex;
