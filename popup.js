@@ -17,30 +17,25 @@ const DB_NAME = "obsidianize";
 const STORE = "handles";
 const DIR_KEY = "downloadDir";
 
-function setStatus(msg, kind = "") {
-  const el = $("status");
-  el.textContent = msg;
-  el.classList.toggle("text-success", kind === "ok");
-  el.classList.toggle("text-muted", kind !== "ok");
-}
-
 let toastTimer;
 
-function showToast(msg) {
+function showToast(msg, kind = "error") {
   const toast = $("toast");
   $("toast-text").textContent = msg;
-  toast.hidden = false;
-  /* restart the entrance animation if a new error replaces an old one */
-  toast.style.animation = "none";
-  void toast.offsetWidth;
-  toast.style.animation = "";
+  toast.className = `toast is-visible is-${kind}`;
+  toast.setAttribute("role", kind === "error" ? "alert" : "status");
+  toast.setAttribute("aria-hidden", "false");
+  document.documentElement.dataset.toast = "on";
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, TOAST_MS);
 }
 
 function hideToast() {
   clearTimeout(toastTimer);
-  $("toast").hidden = true;
+  const toast = $("toast");
+  toast.classList.remove("is-visible");
+  toast.setAttribute("aria-hidden", "true");
+  delete document.documentElement.dataset.toast;
 }
 
 function setDirError(msg) {
@@ -195,14 +190,12 @@ async function runExport(task) {
   const btn = $("glowBtn");
   btn.disabled = true;
   hideToast();
-  setStatus("Reading the conversation…");
   try {
     const message = await task();
-    setStatus(message, "ok");
+    showToast(message, "success");
     window.glowFx.success();
   } catch (e) {
-    setStatus("");
-    showToast(e.message || "Export failed.");
+    showToast(e.message || "Export failed.", "error");
     window.glowFx.error();
   } finally {
     btn.disabled = false;

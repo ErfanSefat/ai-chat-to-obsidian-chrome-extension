@@ -34,58 +34,59 @@
 
     <div class="glow-wrap">
       <canvas id="fx"></canvas>
-      <button
-        class="glow-btn"
-        id="glowBtn"
-        type="button"
-        aria-label="Export chat"
-      >
-        <svg viewBox="0 0 300 300" aria-hidden="true">
-          <defs>
-            <linearGradient id="badgeGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="var(--gbadge-top)" />
-              <stop offset="1" stop-color="var(--gbadge-bottom)" />
-            </linearGradient>
-            <radialGradient id="fillGrad" cx="50%" cy="40%" r="70%">
-              <stop offset="0" stop-color="var(--g-1)" />
-              <stop offset=".55" stop-color="var(--g-3)" />
-              <stop offset="1" stop-color="var(--g-5)" />
-            </radialGradient>
-            <clipPath id="shapeClip"><path class="shape-path" /></clipPath>
-          </defs>
-          <path class="shape-path" fill="url(#badgeGrad)" />
-          <path class="shape-path rim" />
-          <g clip-path="url(#shapeClip)">
-            <circle
-              class="fill"
-              cx="150"
-              cy="150"
-              r="190"
-              fill="url(#fillGrad)"
-            />
-          </g>
-        </svg>
-        <span class="logo-slot"><img id="glowLogo" alt="" hidden /></span>
-      </button>
+      <div class="glow-lift">
+        <button
+          class="glow-btn"
+          id="glowBtn"
+          type="button"
+          aria-label="Export chat"
+        >
+          <svg viewBox="0 0 300 300" aria-hidden="true">
+            <defs>
+              <linearGradient id="badgeGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--gbadge-top)" />
+                <stop offset="1" stop-color="var(--gbadge-bottom)" />
+              </linearGradient>
+              <radialGradient id="fillGrad" cx="50%" cy="40%" r="70%">
+                <stop offset="0" stop-color="var(--g-1)" />
+                <stop offset=".55" stop-color="var(--g-3)" />
+                <stop offset="1" stop-color="var(--g-5)" />
+              </radialGradient>
+              <clipPath id="shapeClip"><path class="shape-path" /></clipPath>
+            </defs>
+            <path class="shape-path" fill="url(#badgeGrad)" />
+            <path class="shape-path edge" />
+            <path class="shape-path rim" />
+            <g clip-path="url(#shapeClip)">
+              <circle
+                class="fill"
+                cx="150"
+                cy="150"
+                r="190"
+                fill="url(#fillGrad)"
+              />
+            </g>
+          </svg>
+          <span class="logo-slot"><img id="glowLogo" alt="" hidden /></span>
+        </button>
+      </div>
+
+      <div id="toast" class="toast" aria-hidden="true">
+        <h5 id="toast-text"></h5>
+      </div>
+
+      <h5 class="hint text-muted hint-main">
+        Install
+        <a
+          class="link plugin-link"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Obsidian-Chat-View</a
+        >
+        plugin to display your exported conversations in a chat-style layout
+      </h5>
     </div>
-
-    <div id="toast" class="toast" role="alert" hidden>
-      <h5 id="toast-text" class="text-error"></h5>
-    </div>
-
-    <h5 id="status" class="text-muted" role="status" aria-live="polite"></h5>
-
-    <h5 class="hint text-muted hint-main">
-      Install
-      <a
-        class="link plugin-link"
-        href="#"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Obsidian-Chat-View</a
-      >
-      plugin to display your exported conversations in a chat-style layout
-    </h5>
 
     <div
       id="settings-panel"

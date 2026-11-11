@@ -18,12 +18,17 @@
   --ring-c: oklch(0.646 0.222 41.116);
   --success: oklch(0.723 0.219 150);
   --error: oklch(0.704 0.191 22);
+  --badge-top: oklch(0.36 0 0);
+  --badge-bottom: oklch(0.235 0 0);
+  --badge-edge: oklch(1 0 0 / 12%);
+  --shadow-near: oklch(0 0 0 / 45%);
+  --shadow-far: oklch(0 0 0 / 40%);
   --radius: 0.625rem;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --primary: oklch(0.646 0.222 41.116);
+  --primary: oklch(0.532 0.244 264.9 / 1);
   --on-primary: oklch(0.98 0.016 73.684);
   --accent: oklch(0.97 0 0);
   --on-accent: oklch(0.205 0 0);
@@ -40,6 +45,11 @@
   --ring-c: oklch(0.705 0.213 47.604);
   --success: oklch(0.527 0.154 150);
   --error: oklch(0.577 0.245 27.3);
+  --badge-top: oklch(1 0 0);
+  --badge-bottom: oklch(0.925 0.018 271);
+  --badge-edge: oklch(0.85 0.02 271 / 70%);
+  --shadow-near: oklch(0.3 0.06 271 / 20%);
+  --shadow-far: oklch(0.3 0.06 271 / 22%);
 }
 
 * {
@@ -59,8 +69,11 @@ body {
   font-size: 13px;
   line-height: 1.4;
   width: 340px;
+  height: 500px;
   margin: 0;
   padding: 20px;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -128,11 +141,21 @@ h5 {
 }
 
 .hint-main {
-  margin: 4px 0 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease,
+    visibility 0s;
 }
 
 [data-hint="off"] .hint-main {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition-delay: 0s, 0s, 0.3s;
 }
 
 .link {
@@ -260,20 +283,78 @@ h5 {
   cursor: default;
 }
 
+/* How far the button moves up to make room for the hint / toast */
+:root {
+  --lift: 22px;
+}
+[data-hint="off"] {
+  --lift: 0px;
+}
+[data-toast="on"] {
+  --lift: 30px;
+}
+[data-toast="on"]:not([data-hint="off"]) {
+  --lift: 52px;
+}
+
 .glow-wrap {
-  --gbadge-top: var(--bg-2);
-  --gbadge-bottom: color-mix(in oklch, var(--bg-2) 72%, var(--text));
+  --gbadge-top: var(--badge-top);
+  --gbadge-bottom: var(--badge-bottom);
   --g-1: color-mix(in oklch, var(--primary) 28%, white);
   --g-2: color-mix(in oklch, var(--primary) 62%, white);
   --g-3: var(--primary);
   --g-4: color-mix(in oklch, var(--primary) 78%, black);
   --g-5: color-mix(in oklch, var(--primary) 58%, black);
   --gsize: 250px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
   display: grid;
   place-items: center;
-  min-height: 280px;
-  overflow: hidden;
-  margin: 0 -12px 12px;
+}
+
+.glow-lift {
+  transform: translateY(calc(var(--lift) * -1));
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.toast {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 46px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in oklch, currentColor 40%, transparent);
+  border-radius: calc(var(--radius) - 2px);
+  background: color-mix(in oklch, currentColor 12%, var(--bg-elevated));
+  color: var(--text-3);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease,
+    bottom 0.3s ease,
+    visibility 0s 0.3s;
+}
+
+[data-hint="off"] .toast {
+  bottom: 0;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.toast.is-error {
+  color: var(--error);
+}
+
+.toast.is-success {
+  color: var(--success);
 }
 
 .glow-wrap #fx {
@@ -318,6 +399,28 @@ h5 {
   width: 100%;
   height: 100%;
   overflow: visible;
+  filter: drop-shadow(0 3px 4px var(--shadow-near))
+    drop-shadow(0 18px 22px var(--shadow-far));
+  transition: filter 0.45s ease;
+}
+.glow-wrap .glow-btn:hover svg,
+.glow-wrap .glow-btn:focus-visible svg {
+  filter: drop-shadow(0 4px 6px var(--shadow-near))
+    drop-shadow(0 26px 28px var(--shadow-far));
+}
+.glow-wrap .glow-btn:active svg {
+  filter: drop-shadow(0 2px 3px var(--shadow-near))
+    drop-shadow(0 10px 14px var(--shadow-far));
+}
+.glow-wrap .glow-btn.is-fired svg {
+  filter: drop-shadow(0 3px 4px var(--shadow-near))
+    drop-shadow(
+      0 18px 30px color-mix(in oklch, var(--primary) 55%, transparent)
+    );
+}
+.glow-wrap .glow-btn.is-error svg {
+  filter: drop-shadow(0 3px 4px var(--shadow-near))
+    drop-shadow(0 18px 26px color-mix(in oklch, var(--error) 40%, transparent));
 }
 
 .glow-wrap .rim {
@@ -326,6 +429,11 @@ h5 {
   stroke-width: 1.5;
   opacity: 0;
   transition: opacity 0.4s ease;
+}
+.glow-wrap .edge {
+  fill: none;
+  stroke: var(--badge-edge);
+  stroke-width: 1;
 }
 .glow-wrap .glow-btn:hover .rim,
 .glow-wrap .glow-btn:focus-visible .rim {
@@ -342,8 +450,8 @@ h5 {
 }
 
 .glow-wrap .glow-btn.is-error {
-  --gbadge-top: color-mix(in oklch, var(--bg-2) 82%, var(--error));
-  --gbadge-bottom: color-mix(in oklch, var(--bg-2) 62%, var(--error));
+  --gbadge-top: color-mix(in oklch, var(--badge-top) 85%, var(--error));
+  --gbadge-bottom: color-mix(in oklch, var(--badge-bottom) 78%, var(--error));
   animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 .glow-wrap .glow-btn.is-error .rim {
@@ -393,6 +501,7 @@ h5 {
 
 @media (prefers-reduced-motion: reduce) {
   .glow-wrap .glow-btn,
+  .glow-lift,
   .glow-wrap .fill,
   .toast,
   .settings-panel,
@@ -400,31 +509,6 @@ h5 {
     transition-duration: 0.01s;
     animation: none !important;
   }
-}
-
-.toast {
-  margin: 0 0 8px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in oklch, var(--error) 45%, transparent);
-  border-radius: calc(var(--radius) - 2px);
-  background: color-mix(in oklch, var(--error) 14%, var(--bg-elevated));
-  animation: toast-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.toast[hidden] {
-  display: none;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-#status {
-  min-height: 17px;
-  margin: 0;
 }
 
 .settings-panel {
