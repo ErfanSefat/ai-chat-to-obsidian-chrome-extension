@@ -2,6 +2,7 @@
  * Injected on demand by the popup. Reads the conversation from the page,
  * converts each message to Markdown and wraps everything in a ```chat block
  * for the Obsidian "Chat View" plugin (https://github.com/adifyr/obsidian-chat-view).
+ * Works on ChatGPT (chatgpt.com) and Claude (claude.ai).
  *
  * Chat View syntax used:
  *   > Name                     right-aligns that speaker
@@ -46,7 +47,8 @@
   const skip = (el) =>
     SKIP.has(tag(el)) ||
     el.hasAttribute("hidden") ||
-    el.classList.contains("sr-only");
+    el.classList.contains("sr-only") ||
+    el.hasAttribute("data-footnote-backref");
 
   // ---------- helpers ----------
 
@@ -137,6 +139,8 @@
         const text = inlineChildren(n).trim();
         if (!text) return "";
         const href = n.href || "";
+        // same-page anchors (footnote refs, etc.) are just text
+        if ((n.getAttribute("href") || "").startsWith("#")) return text;
         if (!/^https?:/i.test(href)) return text;
         const safe = href
           .replace(/ /g, "%20")
@@ -263,6 +267,42 @@
     }
   }
 
+  // ---------- which site are we on ----------
+
+  const SITES = {
+    chatgpt: {
+      key: "chatgpt",
+      name: "ChatGPT",
+      user: "[data-user-message-bubble='true']",
+      userText: ".whitespace-pre-wrap",
+      bot: ["[data-markdown-text-style='assistant-message']"],
+      botFallback: ["[data-message-author-role='assistant'] .markdown"],
+      turn: "article, [data-testid^='conversation-turn']",
+      generating:
+        "[data-testid='stop-button'], button[aria-label='Stop streaming']",
+      idPath: /\/c\/([\w-]+)/,
+    },
+    claude: {
+      key: "claude",
+      name: "Claude",
+      user: "[data-testid='user-message']",
+      userText: "",
+      // One assistant message; its text lives in one or more .standard-markdown blocks.
+      bot: ["[data-testid='assistant-message']"],
+      botText: ".standard-markdown",
+      botFallback: [".font-claude-response", ".font-claude-message"],
+      turn: "[data-testid='transcript-row']",
+      scroller: "[data-autoscroll-container='true']",
+      row: "[data-testid='transcript-row']",
+      generating:
+        "[data-is-streaming='true'], button[aria-label='Stop response']",
+      idPath: /\/chat\/([\w-]+)/,
+    },
+  };
+  const SITE = /(^|\.)claude\.ai$/.test(location.hostname)
+    ? SITES.claude
+    : SITES.chatgpt;
+
   // ---------- reading the conversation ----------
   //
   // ChatGPT is a single-page app: when you open another chat, parts of the
@@ -270,10 +310,7 @@
   // swapped out). So we only read nodes that are really on screen, make sure
   // they belong to one conversation, and wait for the page to settle first.
 
-  const USER_SEL = "[data-user-message-bubble='true']";
-  const BOT_SEL = "[data-markdown-text-style='assistant-message']";
-  const BOT_FALLBACK_SEL = "[data-message-author-role='assistant'] .markdown";
-  const TURN_SEL = "article, [data-testid^='conversation-turn']";
+  const TURN_SEL = SITE.turn;
 
   function isVisible(el) {
     if (el.closest("[hidden], [inert]")) return false;
@@ -283,13 +320,32 @@
     return el.getClientRects().length > 0;
   }
 
+  // Drop elements nested inside another match (avoids duplicated replies).
+  function outermost(els) {
+    const set = new Set(els);
+    return els.filter((el) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        if (set.has(p)) return false;
+      }
+      return true;
+    });
+  }
+
+  function firstMatching(selectors) {
+    for (const sel of selectors) {
+      const found = [...document.querySelectorAll(sel)];
+      if (found.length) return found;
+    }
+    return [];
+  }
+
   function candidates() {
-    let bots = [...document.querySelectorAll(BOT_SEL)];
-    if (!bots.length) bots = [...document.querySelectorAll(BOT_FALLBACK_SEL)];
-    const users = [...document.querySelectorAll(USER_SEL)];
+    let bots = firstMatching(SITE.bot);
+    if (!bots.length) bots = firstMatching(SITE.botFallback);
+    const users = [...document.querySelectorAll(SITE.user)];
     return [
-      ...users.map((el) => ({ role: "user", el })),
-      ...bots.map((el) => ({ role: "assistant", el })),
+      ...outermost(users).map((el) => ({ role: "user", el })),
+      ...outermost(bots).map((el) => ({ role: "assistant", el })),
     ].filter((m) => isVisible(m.el));
   }
 
@@ -327,11 +383,43 @@
     return holder ? holder.getAttribute("data-message-model-slug") || "" : "";
   }
 
-  function collect() {
+  function readUser(el) {
+    const src = (SITE.userText && el.querySelector(SITE.userText)) || el;
+    let text = (src.innerText || src.textContent || "").trim();
+    const imgs = el.querySelectorAll("img").length;
+    if (imgs) {
+      const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
+      text = text ? text + "\n\n" + marks : marks;
+    }
+    return text;
+  }
+
+  function readBot(el) {
+    if (SITE.botText) {
+      const blocks = outermost([...el.querySelectorAll(SITE.botText)]);
+      if (blocks.length) {
+        return blocks
+          .map((b) => container(b).trim())
+          .filter(Boolean)
+          .join("\n\n");
+      }
+    }
+    return container(el).trim();
+  }
+
+  function byDocumentOrder(list) {
+    return list.sort((a, b) => {
+      const pos = a._el.compareDocumentPosition(b._el);
+      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+      if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+      return 0;
+    });
+  }
+
+  function collectVisible() {
     const picked = pickThread(candidates());
     const seen = new Set();
     const out = [];
-
     for (const { role, el } of picked) {
       const holder = el.closest("[data-message-id]");
       const id = holder && holder.getAttribute("data-message-id");
@@ -339,19 +427,7 @@
         if (seen.has(id + role)) continue;
         seen.add(id + role);
       }
-
-      let text;
-      if (role === "user") {
-        const src = el.querySelector(".whitespace-pre-wrap") || el;
-        text = (src.innerText || src.textContent || "").trim();
-        const imgs = el.querySelectorAll("img").length;
-        if (imgs) {
-          const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
-          text = text ? text + "\n\n" + marks : marks;
-        }
-      } else {
-        text = container(el).trim();
-      }
+      const text = role === "user" ? readUser(el) : readBot(el);
       if (!text) continue;
       out.push({
         role,
@@ -360,19 +436,72 @@
         _el: el,
       });
     }
-
-    // Conversation order = document order.
-    out.sort((a, b) => {
-      const pos = a._el.compareDocumentPosition(b._el);
-      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
-      if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
-      return 0;
-    });
-
-    return out.map(({ _el, ...rest }) => rest);
+    return byDocumentOrder(out).map(({ _el, ...rest }) => rest);
   }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Claude only keeps the rows near the viewport in the page, so long chats
+  // are read by scrolling through the whole transcript and remembering each
+  // row by its index, then putting the scroll position back.
+  async function harvestRows() {
+    const scroller = document.querySelector(SITE.scroller);
+    if (!scroller) return null;
+    const rows = new Map();
+
+    const grab = () => {
+      for (const row of scroller.querySelectorAll(SITE.row)) {
+        const idx = Number(row.getAttribute("data-rs-index"));
+        if (!Number.isFinite(idx) || !isVisible(row)) continue;
+        const userEl = row.querySelector(SITE.user);
+        const botEl = row.querySelector(SITE.bot[0]);
+        let msg = null;
+        if (userEl) {
+          const text = readUser(userEl);
+          if (text) msg = { role: "user", text, model: "" };
+        } else if (botEl) {
+          const text = readBot(botEl);
+          if (text) msg = { role: "assistant", text, model: "" };
+        }
+        const old = rows.get(idx);
+        if (msg && (!old || msg.text.length >= old.text.length)) {
+          rows.set(idx, msg);
+        }
+      }
+    };
+
+    const startTop = scroller.scrollTop;
+    const prevBehavior = scroller.style.scrollBehavior;
+    scroller.style.scrollBehavior = "auto";
+    try {
+      scroller.scrollTop = 0;
+      await sleep(250);
+      grab();
+      for (let i = 0; i < 600; i++) {
+        const atEnd =
+          scroller.scrollTop + scroller.clientHeight >=
+          scroller.scrollHeight - 2;
+        if (atEnd) break;
+        scroller.scrollTop += Math.max(200, scroller.clientHeight * 0.7);
+        await sleep(140);
+        grab();
+      }
+      await sleep(150);
+      grab();
+    } finally {
+      scroller.scrollTop = startTop;
+      scroller.style.scrollBehavior = prevBehavior;
+    }
+    return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => m);
+  }
+
+  async function collect() {
+    if (SITE.scroller) {
+      const harvested = await harvestRows();
+      if (harvested && harvested.length) return harvested;
+    }
+    return collectVisible();
+  }
 
   // A cheap fingerprint of what is currently on screen.
   function fingerprint() {
@@ -395,9 +524,7 @@
   }
 
   function isGenerating() {
-    return !!document.querySelector(
-      "[data-testid='stop-button'], button[aria-label='Stop streaming']",
-    );
+    return !!document.querySelector(SITE.generating);
   }
 
   // ---------- Chat View output ----------
@@ -422,7 +549,10 @@
 
   function buildChat(msgs, opts) {
     const user = cleanName(opts.userName, "You");
-    const bot = cleanName(opts.assistantName, "ChatGPT");
+    // Empty (or the old "ChatGPT" default) means "use the site's own name".
+    const custom = (opts.assistantName || "").trim();
+    const auto = !custom || (SITE.key !== "chatgpt" && custom === "ChatGPT");
+    const bot = cleanName(auto ? SITE.name : custom, SITE.name);
     const lines = ["> " + user, ""];
     let prev = "";
     for (const m of msgs) {
@@ -447,16 +577,22 @@
 
   window.__aiChatToObsidian = async function (opts) {
     if (isGenerating()) {
-      return { error: "ChatGPT is still replying. Wait for it to finish." };
+      return {
+        error: `${SITE.name} is still replying. Wait for it to finish.`,
+      };
     }
     await settle();
-    const msgs = collect();
+    const msgs = await collect();
     if (!msgs.length) {
       return { error: "No messages found. Open a conversation and try again." };
     }
-    let title = document.title.replace(/\s*[-|–]\s*ChatGPT\s*$/i, "").trim();
-    if (!title || /^ChatGPT$/i.test(title)) title = "ChatGPT conversation";
-    const chatId = (location.pathname.match(/\/c\/([\w-]+)/) || [])[1] || "";
+    let title = document.title
+      .replace(/\s*[-|–]\s*(ChatGPT|Claude)\s*$/i, "")
+      .trim();
+    if (!title || /^(ChatGPT|Claude)$/i.test(title)) {
+      title = `${SITE.name} conversation`;
+    }
+    const chatId = (location.pathname.match(SITE.idPath) || [])[1] || "";
     let md = "";
     if (opts.frontmatter) {
       md +=
@@ -465,7 +601,7 @@
         `source: ${location.origin}${location.pathname}\n` +
         (chatId ? `chat_id: ${chatId}\n` : "") +
         `exported: ${new Date().toISOString().slice(0, 10)}\n` +
-        "tags:\n  - chatgpt\n" +
+        `tags:\n  - ${SITE.key}\n` +
         "---\n\n";
     }
     md += `# ${title}\n\n` + buildChat(msgs, opts);

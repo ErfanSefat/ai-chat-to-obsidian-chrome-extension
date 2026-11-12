@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const DEFAULTS = {
   userName: "You",
-  assistantName: "ChatGPT",
+  assistantName: "",
   showModel: true,
   frontmatter: true,
   theme: "dark",
@@ -216,7 +216,9 @@ async function readOptions() {
 
 async function exportChat() {
   if (!globalThis.chrome?.tabs || !chrome.scripting) {
-    throw new Error("Open this from the extension popup on a ChatGPT tab.");
+    throw new Error(
+      "Open this from the extension popup on a ChatGPT or Claude tab.",
+    );
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let host = "";
@@ -225,8 +227,8 @@ async function exportChat() {
   } catch (_) {
     /* no access */
   }
-  if (!/(^|\.)chatgpt\.com$|(^|\.)chat\.openai\.com$/.test(host)) {
-    throw new Error("Open a ChatGPT conversation first.");
+  if (!/(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai)$/.test(host)) {
+    throw new Error("Open a ChatGPT or Claude conversation first.");
   }
 
   const opts = await readOptions();
