@@ -6,7 +6,12 @@
   "permissions": ["activeTab", "scripting", "storage"],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Export to Obsidian"
+    "default_title": "Export to Obsidian",
+    "default_icon": {
+      "16": "assets/logo/logo16.png",
+      "48": "assets/logo/logo48.png",
+      "128": "assets/logo/logo128.png"
+    }
   },
   "background": {
     "service_worker": "background.js"

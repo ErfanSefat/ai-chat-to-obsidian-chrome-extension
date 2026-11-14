@@ -1,7 +1,5 @@
 (() => {
-  /* ====== EDIT THIS ====== */
-  const LOGO_SRC = "assets/obsidian.svg"; // e.g. "assets/obsidian.svg"
-  /* ======================= */
+  const LOGO_SRC = "assets/logo/logo.svg";
 
   const btn = document.getElementById("glowBtn");
   const logo = document.getElementById("glowLogo");
@@ -49,17 +47,17 @@
   addEventListener("resize", resize);
   resize();
 
-  const PURPLES = [
-    "#e9ddff",
+  const COLORS = [
+    "#FFF7D0",
     "#d4c2ff",
-    "#bda1ff",
+    "#FFEA81",
     "#a78bfa",
-    "#9061f9",
+    "#FFDF40",
     "#7c3aed",
-    "#6d28d9",
+    "#FAD000",
     "#5b21b6",
   ];
-  const pick = () => PURPLES[(Math.random() * PURPLES.length) | 0];
+  const pick = () => COLORS[(Math.random() * COLORS.length) | 0];
   const rand = (a, b) => a + Math.random() * (b - a);
 
   const sparkles = [];
