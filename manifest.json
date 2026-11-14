@@ -7,5 +7,9 @@
   "action": {
     "default_popup": "popup.html",
     "default_title": "Export to Obsidian"
-  }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "110"
 }

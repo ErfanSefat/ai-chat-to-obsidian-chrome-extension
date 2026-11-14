@@ -20,7 +20,7 @@ const DIR_KEY = "downloadDir";
 
 let toastTimer;
 
-function showToast(msg, kind = "error") {
+function showToast(msg, kind = "error", sticky = false) {
   const toast = $("toast");
   $("toast-text").textContent = msg;
   toast.className = `toast is-visible is-${kind}`;
@@ -28,7 +28,7 @@ function showToast(msg, kind = "error") {
   toast.setAttribute("aria-hidden", "false");
   document.documentElement.dataset.toast = "on";
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, TOAST_MS);
+  if (!sticky) toastTimer = setTimeout(hideToast, TOAST_MS);
 }
 
 function hideToast() {
@@ -249,55 +249,181 @@ async function exportChat() {
   return out;
 }
 
-async function runExport(task) {
-  const btn = $("glowBtn");
-  btn.disabled = true;
-  hideToast();
-  try {
-    const message = await task();
-    showToast(message, "success");
-    window.glowFx.success();
-  } catch (e) {
-    showToast(e.message || "Export failed.", "error");
-    window.glowFx.error();
-  } finally {
-    btn.disabled = false;
-  }
+const JOB_KEY = "job";
+const sessionStore = globalThis.chrome?.storage?.session;
+const handled = new Set(); // finished jobs this popup already dealt with
+let working = false; // button is showing an export in progress
+let pending = null; // finished export waiting for a click to be saved
+
+const readJob = async () =>
+  sessionStore ? (await sessionStore.get(JOB_KEY))[JOB_KEY] || null : null;
+const clearJob = () => sessionStore && sessionStore.remove(JOB_KEY);
+
+function idle() {
+  working = false;
+  $("glowBtn").disabled = false;
 }
 
-$("glowBtn").addEventListener("click", () =>
-  runExport(async () => {
-    const savedDir = await loadDirHandle();
-    let dir = null;
-    if (savedDir) {
-      let perm = await savedDir.queryPermission({ mode: "readwrite" });
-      if (perm !== "granted") {
-        perm = await savedDir.requestPermission({ mode: "readwrite" });
-      }
-      if (perm === "granted") dir = savedDir;
-    }
-    const r = await exportChat();
+/* Folder permission: only a click may ask for it. Returns the folder, null
+   (use a normal download), or "wait" (ask again on the next click). */
+async function folderFor(canAsk) {
+  const dir = await loadDirHandle();
+  if (!dir) return { dir: null, saved: false };
+  let perm = await dir.queryPermission({ mode: "readwrite" });
+  if (perm !== "granted" && canAsk) {
+    perm = await dir.requestPermission({ mode: "readwrite" });
+  }
+  if (perm === "granted") return { dir, saved: true };
+  return { dir: null, saved: true, wait: perm === "prompt" };
+}
+
+/* A finished export arrives (right away, or when the popup is reopened). */
+async function saveResult(r, id) {
+  const btn = $("glowBtn");
+  btn.disabled = true;
+  if (!working) {
+    working = true;
+    window.glowFx.start(0.9);
+  }
+  try {
     const opts = await readOptions();
+    const canAsk = !!navigator.userActivation?.isActive;
+    const { dir, saved, wait } = await folderFor(canAsk);
+    if (wait) {
+      // reopened after it finished: the browser wants a click to allow the folder
+      pending = { r, id };
+      window.glowFx.ready();
+      showToast("Export finished. Click the button to save it.", "info", true);
+      working = false;
+      btn.disabled = false;
+      return;
+    }
+    let message;
+    let problem = "";
     if (dir) {
       try {
         const out = await writeMarkdown(dir, r, opts.onConflict);
-        return `${out.overwritten ? "Updated" : "Saved"} ${r.count} messages as ${out.name}`;
+        message = `${out.overwritten ? "Updated" : "Saved"} ${r.count} messages as ${out.name}`;
       } catch (e) {
         downloadMarkdown(r.filename, r.markdown);
-        throw new Error(
-          `Couldn't write to ${dir.name}. Downloaded ${r.filename} instead.`,
-        );
+        problem = `Couldn't write to ${dir.name}. Downloaded ${r.filename} instead.`;
       }
+    } else {
+      downloadMarkdown(r.filename, r.markdown);
+      if (saved)
+        problem = `Folder access was denied. Downloaded ${r.filename} instead.`;
+      else message = `Saved ${r.count} messages as ${r.filename}`;
     }
-    downloadMarkdown(r.filename, r.markdown);
-    if (savedDir) {
-      throw new Error(
-        `Folder access was denied. Downloaded ${r.filename} instead.`,
-      );
+    await clearJob();
+    pending = null;
+    if (problem) {
+      showToast(problem, "error");
+      window.glowFx.error();
+    } else {
+      showToast(message, "success");
+      await window.glowFx.success();
     }
-    return `Saved ${r.count} messages as ${r.filename}`;
-  }),
-);
+  } catch (e) {
+    showToast((e && e.message) || "Export failed.", "error");
+    window.glowFx.error();
+  } finally {
+    if (!pending) idle();
+  }
+}
+
+/* Show whatever the background job is doing. Safe to call any number of times. */
+async function renderJob(job) {
+  if (!job) return;
+  const btn = $("glowBtn");
+  if (job.state === "running") {
+    if (Date.now() - job.updatedAt > 60000) {
+      await clearJob();
+      showToast("The export was interrupted. Please try again.", "error");
+      window.glowFx.error();
+      idle();
+      return;
+    }
+    btn.disabled = true;
+    if (!working) {
+      working = true;
+      window.glowFx.start(job.value || 0.05);
+    }
+    window.glowFx.progress(job.value || 0);
+    showToast(`${job.text} It keeps running if you close this.`, "info", true);
+    return;
+  }
+  if (handled.has(job.id)) return;
+  handled.add(job.id);
+  if (job.state === "error") {
+    await clearJob();
+    showToast(job.message || "Export failed.", "error");
+    window.glowFx.error();
+    idle();
+  } else if (job.state === "done") {
+    await saveResult(job.result, job.id);
+  }
+}
+
+globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+  if (area === "session" && changes[JOB_KEY] && changes[JOB_KEY].newValue) {
+    renderJob(changes[JOB_KEY].newValue);
+  }
+});
+
+async function startExport() {
+  if (!globalThis.chrome?.tabs || !chrome.scripting) {
+    throw new Error(
+      "Open this from the extension popup on a ChatGPT or Claude tab.",
+    );
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let host = "";
+  try {
+    host = new URL(tab.url).hostname;
+  } catch (_) {
+    /* no access */
+  }
+  if (!/(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai)$/.test(host)) {
+    throw new Error("Open a ChatGPT or Claude conversation first.");
+  }
+  const opts = await readOptions();
+  await storage.set(opts);
+  // ask for the folder now, while the click counts as a user gesture
+  await folderFor(true);
+  const res = await chrome.runtime.sendMessage({
+    type: "export-start",
+    tabId: tab.id,
+    opts,
+  });
+  if (!res || !res.ok)
+    throw new Error((res && res.error) || "Couldn't start the export.");
+}
+
+$("glowBtn").addEventListener("click", async () => {
+  const btn = $("glowBtn");
+  if (pending) {
+    const { r, id } = pending;
+    pending = null;
+    await saveResult(r, id);
+    return;
+  }
+  btn.disabled = true;
+  hideToast();
+  try {
+    await startExport();
+    if (!working) {
+      working = true;
+      window.glowFx.start();
+    }
+  } catch (e) {
+    showToast((e && e.message) || "Export failed.", "error");
+    window.glowFx.error();
+    idle();
+  }
+});
+
+/* reopening the popup picks the export up where it is */
+readJob().then(renderJob);
 
 const settingsPanel = $("settings-panel");
 const settingsBackdrop = $("settings-backdrop");

@@ -54,9 +54,14 @@
                 <stop offset=".55" stop-color="var(--g-3)" />
                 <stop offset="1" stop-color="var(--g-5)" />
               </radialGradient>
+              <linearGradient id="liquidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="var(--g-2)" />
+                <stop offset="1" stop-color="var(--g-4)" />
+              </linearGradient>
               <clipPath id="shapeClip"><path class="shape-path" /></clipPath>
             </defs>
             <path class="shape-path" fill="url(#badgeGrad)" />
+            <path class="shape-path hover-bg" fill="url(#fillGrad)" />
             <path class="shape-path edge" />
             <path class="shape-path rim" />
             <g clip-path="url(#shapeClip)">
@@ -67,6 +72,13 @@
                 r="190"
                 fill="url(#fillGrad)"
               />
+              <g class="liquid">
+                <path
+                  class="liquid-wave"
+                  fill="url(#liquidGrad)"
+                  d="M-150 0 Q-112.5 -7 -75 0 T0 0 T75 0 T150 0 T225 0 T300 0 T375 0 T450 0 V320 H-150 Z"
+                />
+              </g>
             </g>
           </svg>
           <span class="logo-slot"><img id="glowLogo" alt="" hidden /></span>

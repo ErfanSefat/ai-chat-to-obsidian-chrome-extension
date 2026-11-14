@@ -65,6 +65,7 @@
   const sparkles = [];
   const sparks = [];
   let hovering = false;
+  let working = false;
 
   function center() {
     const r = btn.getBoundingClientRect();
@@ -152,7 +153,11 @@
     last = t;
     ctx.clearRect(0, 0, W, H);
 
-    if (hovering && !reduce && Math.random() < 0.55 * dt) spawnSparkle();
+    if (!reduce) {
+      if (hovering && Math.random() < 0.55 * dt) spawnSparkle();
+      // exporting: keep the sparkles going all around the badge
+      if (working && Math.random() < 0.9 * dt) spawnSparkle();
+    }
 
     for (let i = sparkles.length - 1; i >= 0; i--) {
       const p = sparkles[i];
@@ -204,7 +209,7 @@
 
     ctx.globalAlpha = 1;
     // Keep rendering only while there is something to animate.
-    if (hovering || sparkles.length || sparks.length) {
+    if (hovering || working || sparkles.length || sparks.length) {
       animationId = requestAnimationFrame(frame);
     }
   }
@@ -237,14 +242,65 @@
     resetTimer = setTimeout(() => btn.classList.remove(cls), RESET_MS);
   }
 
+  let creep = 0;
+  let level = 0; // 0..1 shown in the badge
+
+  function setLevel(v) {
+    level = Math.max(level, Math.min(1, v));
+    btn.style.setProperty("--p", level.toFixed(3));
+  }
+
+  function stopWorking() {
+    working = false;
+    clearInterval(creep);
+  }
+
   window.glowFx = {
-    /* successful export: fill the badge and fire the burst */
-    success() {
+    /* export started: purple fills the badge while sparkles keep going */
+    start(initial = 0.08) {
+      clearTimeout(resetTimer);
+      btn.classList.remove("is-fired", "is-error", "is-working");
+      btn.classList.add("no-anim");
+      level = 0;
+      btn.style.setProperty("--p", "0");
+      void btn.offsetWidth;
+      btn.classList.remove("no-anim");
+      btn.classList.add("is-working");
+      working = true;
+      startAnimation();
+      setLevel(initial);
+      // without real progress, creep towards ~85% so it never looks stuck
+      clearInterval(creep);
+      creep = setInterval(() => setLevel(level + (0.85 - level) * 0.04), 400);
+    },
+    /* finished but waiting for a click to save: full purple, no sparkles */
+    ready() {
+      stopWorking();
+      clearTimeout(resetTimer);
+      btn.classList.remove("is-fired", "is-error");
+      btn.classList.add("is-working");
+      setLevel(1);
+    },
+    /* real progress from the page script (0..1) */
+    progress(v) {
+      if (working && typeof v === "number") setLevel(v * 0.95);
+    },
+    /* done and saved: finish the fill, stop the sparkles, one firework */
+    async success() {
+      if (working) {
+        clearInterval(creep);
+        setLevel(1);
+        await new Promise((r) => setTimeout(r, 750));
+      }
+      stopWorking();
+      btn.classList.remove("is-working");
       settle("is-fired");
       fire();
     },
-    /* failed export: tint red and shake, no fireworks */
+    /* failed export: drop the fill, tint red and shake, no fireworks */
     error() {
+      stopWorking();
+      btn.classList.remove("is-working");
       settle("is-error");
     },
   };

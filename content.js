@@ -278,6 +278,12 @@
       bot: ["[data-markdown-text-style='assistant-message']"],
       botFallback: ["[data-message-author-role='assistant'] .markdown"],
       turn: "article, [data-testid^='conversation-turn']",
+      // ChatGPT has used <article> and <section> for a turn; match either.
+      // Newest layout: a virtual list of turns keyed by data-turn-key. Older
+      // layouts used conversation-turn-N / data-turn-id / data-turn.
+      row: "[data-turn-key], [data-testid^='conversation-turn'], [data-turn-id], [data-turn]",
+      // ChatGPT keeps several chats mounted and hides all but the open one.
+      scroller: "[data-mcp-app-scroll-host], .thread-scroll-container",
       generating:
         "[data-testid='stop-button'], button[aria-label='Stop streaming']",
       idPath: /\/c\/([\w-]+)/,
@@ -385,7 +391,7 @@
 
   function readUser(el) {
     const src = (SITE.userText && el.querySelector(SITE.userText)) || el;
-    let text = (src.innerText || src.textContent || "").trim();
+    let text = (src.innerText || "").trim() || (src.textContent || "").trim();
     const imgs = el.querySelectorAll("img").length;
     if (imgs) {
       const marks = Array(imgs).fill("*[image attached]*").join("\n\n");
@@ -441,12 +447,29 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // Long chats take a while: tell the popup how far along we are (0..1).
+  let lastProgress = 0;
+  function progress(text, value, force) {
+    const now = Date.now();
+    if (!force && now - lastProgress < 300) return;
+    lastProgress = now;
+    try {
+      chrome.runtime.sendMessage({
+        type: "obsidianize-progress",
+        text,
+        value,
+      });
+    } catch (_) {
+      /* popup closed */
+    }
+  }
+
   // Claude only keeps the rows near the viewport in the page, so long chats
   // are read by scrolling through the whole transcript and remembering each
   // row by its index, then putting the scroll position back.
   async function harvestRows() {
-    const scroller = document.querySelector(SITE.scroller);
-    if (!scroller) return null;
+    const scroller = findScroller();
+    if (!scroller || scroller === document.documentElement) return null;
     const rows = new Map();
 
     const grab = () => {
@@ -478,6 +501,7 @@
       await sleep(250);
       grab();
       for (let i = 0; i < 600; i++) {
+        await whileHidden();
         const atEnd =
           scroller.scrollTop + scroller.clientHeight >=
           scroller.scrollHeight - 2;
@@ -485,6 +509,14 @@
         scroller.scrollTop += Math.max(200, scroller.clientHeight * 0.7);
         await sleep(140);
         grab();
+        {
+          const pct = Math.min(
+            1,
+            scroller.scrollTop /
+              Math.max(1, scroller.scrollHeight - scroller.clientHeight),
+          );
+          progress(`Reading messages… ${Math.round(pct * 100)}%`, pct);
+        }
       }
       await sleep(150);
       grab();
@@ -495,7 +527,289 @@
     return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => m);
   }
 
+  // ChatGPT loads older messages only when you scroll to the top (several
+  // times in a long chat) and may drop turns that are far from the viewport.
+  // So: scroll up until nothing older appears, then scroll down once while
+  // remembering every turn, merged into the right order.
+  // The scroll container of the conversation that is actually on screen.
+  // ChatGPT keeps other chats mounted (display:none), so only visible ones count.
+  function findScroller() {
+    if (SITE.scroller) {
+      const found = [...document.querySelectorAll(SITE.scroller)].filter(
+        isVisible,
+      );
+      if (found.length) {
+        found.sort((a, b) => b.scrollHeight - a.scrollHeight);
+        return found[0];
+      }
+    }
+    const first = [...document.querySelectorAll(SITE.row)].find(isVisible);
+    for (let p = first && first.parentElement; p; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if (/(auto|scroll)/.test(oy) && p.scrollHeight > p.clientHeight + 1) {
+        return p;
+      }
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  // Turn elements of the open conversation. If the site's markup changes and
+  // the row selector stops matching, fall back to the message elements.
+  function getRows(scroller) {
+    const root = scroller || document;
+    let rows = [...root.querySelectorAll(SITE.row)];
+    if (!rows.length) {
+      const sel = [SITE.user].concat(SITE.bot, SITE.botFallback).join(",");
+      const set = new Set();
+      for (const el of root.querySelectorAll(sel)) {
+        set.add(el.closest("[data-message-id]") || el);
+      }
+      rows = [...set];
+    }
+    return outermost(rows).filter(isVisible);
+  }
+
+  function turnKey(row) {
+    if (!row) return "";
+    const m = row.querySelector(
+      "[data-message-id], [data-chatgpt-selection-message-id]",
+    );
+    return (
+      row.getAttribute("data-turn-key") ||
+      row.getAttribute("data-turn-id") ||
+      (m &&
+        (m.getAttribute("data-message-id") ||
+          m.getAttribute("data-chatgpt-selection-message-id"))) ||
+      row.getAttribute("data-testid") ||
+      ""
+    );
+  }
+
+  // matches inside the row, or the row itself (when rows are the messages)
+  function within(row, sel) {
+    return outermost(row.matches(sel) ? [row] : [...row.querySelectorAll(sel)]);
+  }
+
+  function readTurn(row) {
+    const out = [];
+    for (const el of within(row, SITE.user)) {
+      const text = readUser(el);
+      if (text) out.push({ role: "user", text, model: "" });
+    }
+    let bots = [];
+    for (const sel of SITE.bot.concat(SITE.botFallback)) {
+      bots = within(row, sel);
+      if (bots.length) break;
+    }
+    for (const el of bots) {
+      const text = readBot(el);
+      if (text) out.push({ role: "assistant", text, model: modelOf(el) });
+    }
+    return out;
+  }
+
+  // Hidden tabs get no animation frames and slow timers, so the page stops
+  // rendering rows. Wait here until the tab is shown again.
+  let lastValue = 0;
+  async function whileHidden() {
+    while (document.visibilityState === "hidden") {
+      progress("Paused. Open the chat tab to continue.", lastValue, true);
+      await sleep(800);
+    }
+  }
+  const report = (text, value) => {
+    lastValue = value;
+    progress(text, value);
+  };
+
+  // let the page react to a scroll (one frame, but never wait long)
+  const nextFrame = () =>
+    Promise.race([
+      new Promise((r) => requestAnimationFrame(() => r())),
+      sleep(90),
+    ]);
+
+  async function harvestTurns() {
+    const scroller = findScroller();
+    if (!scroller || !getRows(scroller).length) return null;
+    const isRoot = scroller === document.scrollingElement;
+    const view = isRoot ? window.innerHeight : scroller.clientHeight;
+    const maxTop = () => scroller.scrollHeight - view;
+    const prev = scroller.style.scrollBehavior;
+    const startTop = scroller.scrollTop;
+    scroller.style.scrollBehavior = "auto";
+
+    const order = []; // keys in conversation order
+    const data = new Map(); // key -> messages
+    const len = (a) => a.reduce((n, m) => n + m.text.length, 0);
+
+    // Put unknown turns next to the known turns they sit beside in the page.
+    const place = (keys) => {
+      for (let j = 0; j < keys.length; j++) {
+        const k = keys[j];
+        if (order.includes(k)) continue;
+        let idx = -1;
+        for (let n = j + 1; n < keys.length && idx < 0; n++) {
+          idx = order.indexOf(keys[n]); // before the next known turn
+        }
+        if (idx < 0) {
+          for (let n = j - 1; n >= 0 && idx < 0; n--) {
+            const at = order.indexOf(keys[n]);
+            if (at >= 0) idx = at + 1; // after the previous known turn
+          }
+        }
+        if (idx < 0) order.push(k);
+        else order.splice(idx, 0, k);
+      }
+    };
+
+    // Remember every turn in the page right now. Returns true when a turn on
+    // screen is still empty (content not rendered yet).
+    const grab = () => {
+      let pending = false;
+      const keys = [];
+      for (const row of getRows(scroller)) {
+        const msgs = readTurn(row);
+        if (!msgs.length) {
+          const r = row.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < window.innerHeight) pending = true;
+          continue;
+        }
+        // The page's own turn ids can be re-used while it recycles rows, so
+        // the start of the text is part of the key too.
+        const key = `${turnKey(row)}#${msgs[0].role}:${msgs[0].text.slice(0, 80)}`;
+        const old = data.get(key);
+        if (!old || len(msgs) >= len(old)) data.set(key, msgs);
+        keys.push(key);
+      }
+      place(keys);
+      return pending;
+    };
+
+    const grabPatiently = async () => {
+      for (let tries = 0; tries < 4; tries++) {
+        if (!grab()) return;
+        await sleep(80);
+      }
+    };
+
+    // How far we can move so the next screen still overlaps what is rendered.
+    const stepSize = () => {
+      const top = isRoot ? 0 : scroller.getBoundingClientRect().top;
+      let lastBottom = top;
+      for (const row of getRows(scroller)) {
+        lastBottom = Math.max(lastBottom, row.getBoundingClientRect().bottom);
+        // a row's slot in the virtual list is usually its parent (fixed height)
+        const slot =
+          row.parentElement && row.parentElement.getBoundingClientRect();
+        if (slot && slot.height < view * 6)
+          lastBottom = Math.max(lastBottom, slot.bottom);
+      }
+      const rendered = lastBottom - top;
+      return Math.max(200, Math.min(view * 2.2, rendered * 0.85));
+    };
+
+    // Catch turns that render between our scroll steps.
+    let observing = false;
+    let queued = 0;
+    const observer = new MutationObserver(() => {
+      if (!observing || queued) return;
+      queued = setTimeout(() => {
+        queued = 0;
+        grab();
+      }, 40);
+    });
+
+    try {
+      // 1) bring in older messages: jump to the top until nothing new loads
+      const topKey = () => turnKey(getRows(scroller)[0]);
+      let calm = 0;
+      let rounds = 0;
+      let loadedMore = false;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 240000) {
+        await whileHidden();
+        const h = scroller.scrollHeight;
+        const firstKey = topKey();
+        scroller.scrollTop = 0;
+        let changed = false;
+        // older messages may take a moment to arrive
+        for (let w = 0; w < 18 && !changed; w++) {
+          await sleep(100);
+          changed = scroller.scrollHeight !== h || topKey() !== firstKey;
+          if (scroller.scrollTop > 2) scroller.scrollTop = 0;
+        }
+        rounds += 1;
+        if (changed) {
+          loadedMore = true;
+          calm = 0;
+          // keep at the top until the list stops growing
+          for (let q = 0; q < 40; q++) {
+            const h2 = scroller.scrollHeight;
+            await sleep(250);
+            if (scroller.scrollTop > 2) scroller.scrollTop = 0;
+            if (scroller.scrollHeight === h2) break;
+          }
+        } else {
+          calm += 1;
+          if (calm >= (loadedMore ? 2 : 1)) break;
+        }
+        report("Loading older messages…", Math.min(0.1, 0.01 * rounds));
+      }
+
+      // 2) read downwards in big, overlapping steps
+      observer.observe(scroller, { childList: true, subtree: true });
+      observing = true;
+      scroller.scrollTop = 0;
+      await nextFrame();
+      await sleep(120);
+      await grabPatiently();
+      let stuck = 0;
+      let empty = 0;
+      for (let i = 0; i < 4000; i++) {
+        await whileHidden();
+        if (scroller.scrollTop >= maxTop() - 2) break;
+        const before = scroller.scrollTop;
+        scroller.scrollTop += stepSize();
+        await nextFrame();
+        await grabPatiently();
+        const pct = Math.min(1, scroller.scrollTop / Math.max(1, maxTop()));
+        report(`Reading messages… ${Math.round(pct * 100)}%`, 0.1 + 0.9 * pct);
+        stuck = scroller.scrollTop === before ? stuck + 1 : 0;
+        if (stuck >= 3) break; // cannot scroll any further
+        // past the last turn (the list can be taller than its content)
+        empty = getRows(scroller).length === 0 ? empty + 1 : 0;
+        if (empty >= 6) break;
+      }
+      scroller.scrollTop = maxTop();
+      await nextFrame();
+      await sleep(150);
+      await grabPatiently();
+    } finally {
+      observing = false;
+      observer.disconnect();
+      clearTimeout(queued);
+      scroller.scrollTop = startTop;
+      scroller.style.scrollBehavior = prev;
+    }
+    // drop a half-rendered copy of a turn that was later read in full
+    const flat = order.flatMap((k) => data.get(k) || []);
+    return flat.filter((m, i) => {
+      const next = flat[i + 1];
+      return !(
+        next &&
+        next.role === m.role &&
+        next.text.length > m.text.length &&
+        next.text.startsWith(m.text)
+      );
+    });
+  }
+
   async function collect() {
+    if (SITE.key === "chatgpt") {
+      const turns = await harvestTurns();
+      if (turns && turns.length) return turns;
+    }
     if (SITE.scroller) {
       const harvested = await harvestRows();
       if (harvested && harvested.length) return harvested;
