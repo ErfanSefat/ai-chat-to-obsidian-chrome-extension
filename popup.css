@@ -287,7 +287,6 @@ h5 {
 .btn:disabled,
 .icon-btn:disabled,
 .glow-btn:disabled {
-  opacity: 0.5;
   cursor: default;
 }
 
