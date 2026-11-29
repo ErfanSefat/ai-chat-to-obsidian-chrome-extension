@@ -9,8 +9,7 @@ const DEFAULTS = {
   onConflict: "number",
 };
 
-/* Download page of the Obsidian-Chat-View plugin. Add the URL here. */
-const PLUGIN_URL = "#";
+const PLUGIN_URL = "https://community.obsidian.md/plugins/obsidian-chat-view";
 
 const TOAST_MS = 10000;
 
